@@ -40,7 +40,8 @@ import com.metrolist.shared.utils.artworkColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-val DefaultThemeColor = Color(0xFF6750A4)
+// MetroPlay brand accent: electric cyan, used as the default seed when system colors are disabled.
+val DefaultThemeColor = Color(0xFF00B8C8)
 
 val LocalPlayerDarkThemeColorScheme = staticCompositionLocalOf<ColorScheme?> { null }
 
