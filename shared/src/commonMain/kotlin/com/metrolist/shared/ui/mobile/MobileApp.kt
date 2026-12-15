@@ -219,6 +219,7 @@ import com.metrolist.shared.ui.components.DynamicNotificationPill
 import com.metrolist.shared.ui.components.EXPANDED_ANCHOR
 import com.metrolist.shared.ui.components.HomeLoadingPlaceholder
 import com.metrolist.shared.ui.components.MiniPlayer
+import com.metrolist.shared.ui.components.MetroPlayHomeHero
 import com.metrolist.shared.ui.components.PopupContent
 import com.metrolist.shared.ui.components.PopupVisibility
 import com.metrolist.shared.ui.components.RefreshIndicator
@@ -1198,6 +1199,11 @@ fun MobileApp(
                                                 onLoadMore = homeViewModel::loadMoreSections,
                                                 modifier = Modifier.fillMaxSize(),
                                                 header = { _ ->
+                                                    item(key = "metroplay_hero") {
+                                                        MetroPlayHomeHero(
+                                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                                        )
+                                                    }
                                                     if (homeState.error != null) {
                                                         item(key = "home_error") {
                                                             Column(
