@@ -2586,7 +2586,12 @@ fun PlayerScreen(
                                 Row(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(24.dp))
+                                            .background(metadataColor.copy(alpha = 0.075f))
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
                                 ) {
                                     Row(
                                         modifier = Modifier.weight(1f),
