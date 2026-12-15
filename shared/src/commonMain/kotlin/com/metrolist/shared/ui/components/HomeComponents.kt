@@ -48,7 +48,7 @@ fun GenreCard(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.height(52.dp),
+        modifier = modifier.height(56.dp),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
@@ -59,7 +59,7 @@ fun GenreCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
-                modifier = Modifier.width(4.dp).height(22.dp),
+                modifier = Modifier.width(4.dp).height(26.dp),
                 shape = RoundedCornerShape(100.dp),
                 color = MaterialTheme.colorScheme.primary,
             ) {}
@@ -120,13 +120,13 @@ fun SectionTitle(
                 contentDescription = null,
                 modifier =
                     Modifier
-                        .size(48.dp)
+                        .size(52.dp)
                         .clip(
-                            if (isArtistEndpoint) artistArtworkShape(artworkSeed) else RoundedCornerShape(4.dp),
+                            if (isArtistEndpoint) artistArtworkShape(artworkSeed) else RoundedCornerShape(14.dp),
                         ),
                 contentScale = ContentScale.Crop,
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
         }
 
         Column(modifier = Modifier.weight(1f)) {
@@ -194,7 +194,7 @@ private fun SectionActionButton(
     isWide: Boolean = false,
 ) {
     val boxSize = if (isWide) 56.dp else 48.dp
-    val surfaceSize = Modifier.size(40.dp, 32.dp)
+    val surfaceSize = Modifier.size(44.dp, 36.dp)
     val iconSize = 20.dp
 
     Box(
