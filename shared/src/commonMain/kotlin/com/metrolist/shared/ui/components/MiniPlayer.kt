@@ -440,7 +440,7 @@ fun MiniPlayer(
                     AsyncImage(
                         url = song.previewThumbnailUrl,
                         contentDescription = null,
-                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)),
+                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
                         contentScale = ContentScale.Crop,
                     )
 
@@ -453,7 +453,7 @@ fun MiniPlayer(
                         Text(
                             text = song.title,
                             color = contentColor,
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -462,7 +462,7 @@ fun MiniPlayer(
                         Text(
                             text = song.artists.joinToString { it.displayName }.takeIf { it.isNotBlank() } ?: "",
                             color = secondaryContentColor,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = marqueeModifier,
