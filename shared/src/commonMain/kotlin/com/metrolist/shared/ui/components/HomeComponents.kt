@@ -49,8 +49,8 @@ fun GenreCard(
         onClick = onClick,
         modifier = modifier.height(52.dp),
         shape = shape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        tonalElevation = 1.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 2.dp,
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
