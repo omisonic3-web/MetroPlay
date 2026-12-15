@@ -1257,7 +1257,9 @@ fun MobileApp(
                                                     val songs = homeState.loadedHomeSongs().filter(isHomeItemEnabled)
                                                     playbackController.shuffleQueue(songs)
                                                 },
-                                                shape = RoundedCornerShape(16.dp),
+                                                shape = RoundedCornerShape(20.dp),
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary,
                                             ) {
                                                 Icon(
                                                     MetrolistIcons.Rounded.Shuffle,
