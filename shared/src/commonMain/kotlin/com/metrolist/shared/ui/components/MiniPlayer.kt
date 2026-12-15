@@ -398,9 +398,9 @@ fun MiniPlayer(
                         Text(
                             text = song.title,
                             color = contentColor,
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = marqueeModifier,
@@ -409,8 +409,8 @@ fun MiniPlayer(
                         Text(
                             text = song.artists.joinToString { it.displayName }.takeIf { it.isNotBlank() } ?: "",
                             color = secondaryContentColor,
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = marqueeModifier,
