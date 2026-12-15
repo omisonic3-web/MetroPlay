@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -225,6 +226,55 @@ private fun SectionActionButton(
                 shape = RoundedCornerShape(100.dp),
                 color = MaterialTheme.colorScheme.primary,
                 content = content,
+            )
+        }
+    }
+}
+
+
+@Composable
+fun MetroPlayHomeHero(
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = colors.primary,
+        tonalElevation = 2.dp,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                colors.primary,
+                                colors.tertiary,
+                                colors.primary.copy(alpha = 0.88f),
+                            ),
+                        ),
+                    )
+                    .padding(horizontal = 22.dp, vertical = 22.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "METROPLAY",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = colors.onPrimary.copy(alpha = 0.82f),
+            )
+            Text(
+                text = "Your music. Your rhythm.",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.onPrimary,
+            )
+            Text(
+                text = "Discover something worth listening to.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onPrimary.copy(alpha = 0.86f),
             )
         }
     }
