@@ -22,7 +22,7 @@ val MetrolistShapes =
     )
 
 object ComponentShapes {
-    val CardShape = RoundedCornerShape(20.dp)
+    val CardShape = RoundedCornerShape(24.dp)
     val BottomSheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
     val SmallThumbnailShape get() = RoundedCornerShape(uiEnhanced(4.dp, 8.dp))
     val ThumbnailShape get() = RoundedCornerShape(uiEnhanced(6.dp, 12.dp))

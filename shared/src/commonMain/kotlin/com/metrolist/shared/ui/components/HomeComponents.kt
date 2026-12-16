@@ -2,6 +2,7 @@
 
 package com.metrolist.shared.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -47,20 +50,27 @@ fun GenreCard(
 ) {
     Surface(
         onClick = onClick,
-        modifier = modifier.height(52.dp),
+        modifier = modifier.height(56.dp),
         shape = shape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
         tonalElevation = 1.dp,
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.CenterStart,
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Surface(
+                modifier = Modifier.width(4.dp).height(26.dp),
+                shape = RoundedCornerShape(100.dp),
+                color = MaterialTheme.colorScheme.primary,
+            ) {}
+            Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = title,
-                modifier = Modifier.padding(horizontal = 13.dp),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -112,13 +122,13 @@ fun SectionTitle(
                 contentDescription = null,
                 modifier =
                     Modifier
-                        .size(48.dp)
+                        .size(52.dp)
                         .clip(
-                            if (isArtistEndpoint) artistArtworkShape(artworkSeed) else RoundedCornerShape(4.dp),
+                            if (isArtistEndpoint) artistArtworkShape(artworkSeed) else RoundedCornerShape(14.dp),
                         ),
                 contentScale = ContentScale.Crop,
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
         }
 
         Column(modifier = Modifier.weight(1f)) {
@@ -186,7 +196,7 @@ private fun SectionActionButton(
     isWide: Boolean = false,
 ) {
     val boxSize = if (isWide) 56.dp else 48.dp
-    val surfaceSize = Modifier.size(40.dp, 32.dp)
+    val surfaceSize = Modifier.size(44.dp, 36.dp)
     val iconSize = 20.dp
 
     Box(
@@ -218,6 +228,91 @@ private fun SectionActionButton(
                 color = MaterialTheme.colorScheme.primary,
                 content = content,
             )
+        }
+    }
+}
+
+
+@Composable
+fun MetroPlayHomeHero(
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = colors.primary,
+        tonalElevation = 2.dp,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                colors.primary,
+                                colors.tertiary,
+                                colors.primary.copy(alpha = 0.82f),
+                            ),
+                        ),
+                    )
+                    .padding(horizontal = 24.dp, vertical = 26.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "METROPLAY",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.onPrimary.copy(alpha = 0.86f),
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(colors.onPrimary.copy(alpha = 0.14f))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
+                ) {
+                    listOf(8.dp, 15.dp, 11.dp, 20.dp, 9.dp).forEachIndexed { index, barHeight ->
+                        Box(
+                            Modifier
+                                .width(3.dp)
+                                .height(barHeight)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(colors.onPrimary.copy(alpha = if (index == 3) 1f else 0.72f)),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = "Your music. Your rhythm.",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = colors.onPrimary,
+            )
+            Text(
+                text = "Discover something worth listening to.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.onPrimary.copy(alpha = 0.88f),
+            )
+            Surface(
+                shape = RoundedCornerShape(100.dp),
+                color = colors.onPrimary.copy(alpha = 0.16f),
+                contentColor = colors.onPrimary,
+            ) {
+                Text(
+                    text = "DISCOVER  •  PLAY  •  REPEAT",
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
     }
 }

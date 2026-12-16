@@ -2513,7 +2513,13 @@ fun PlayerScreen(
                                                                             animatedVisibilityScope = this@AnimatedContent,
                                                                             boundsTransform = albumArtBoundsTransform,
                                                                             clipInOverlayDuringTransition = OverlayClip(albumArtShape),
-                                                                        ).aspectRatio(1f)
+                                                                        )
+                                                                        .aspectRatio(1f)
+                                                                        .graphicsLayer {
+                                                                            shadowElevation = 24.dp.toPx()
+                                                                            shape = albumArtShape
+                                                                            clip = true
+                                                                        }
                                                                         .clip(albumArtShape),
                                                             ) {
                                                                 CrossfadeArtwork(
@@ -2586,7 +2592,12 @@ fun PlayerScreen(
                                 Row(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(24.dp))
+                                            .background(metadataColor.copy(alpha = 0.075f))
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
                                 ) {
                                     Row(
                                         modifier = Modifier.weight(1f),
@@ -3177,8 +3188,8 @@ fun PlayerScreen(
                                         Surface(
                                             modifier =
                                                 Modifier.fillMaxSize().blockInput(!queueSheetState.acceptsInput),
-                                            shape = TopRoundedSurfaceShape(28.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            shape = TopRoundedSurfaceShape(32.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         ) {
                                             Column(modifier = Modifier.fillMaxSize().sheetBackContent()) {
                                                 QueueSheetDragHandle(

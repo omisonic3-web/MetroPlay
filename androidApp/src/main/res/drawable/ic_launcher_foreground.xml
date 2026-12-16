@@ -1,17 +1,29 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:height="108dp"
     android:width="108dp"
-    android:viewportWidth="30.0"
-    android:viewportHeight="32.0">
-    <group
-        android:scaleX="0.47"
-        android:scaleY="0.5"
-        android:translateX="7.8"
-        android:translateY="8.0">
-        <path
-            android:fillColor="#00000000"
-            android:pathData="M9.5,15.5L3.707,21.293C3.317,21.684 3.317,22.317 3.707,22.707L9.293,28.293C9.683,28.684 10.317,28.684 10.707,28.293L16.707,22.293C16.895,22.105 17,21.851 17,21.586V4.468C17,3.578 18.074,3.132 18.705,3.759L28,13"
-            android:strokeColor="@color/ic_launcher_glyph"
-            android:strokeWidth="5.0" />
-    </group>
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- MetroPlay: a neon transit arch framing an audio equalizer. -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M18,78 L18,49 C18,28 34,14 54,14 C74,14 90,28 90,49 L90,78"
+        android:strokeColor="#18D9E8"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <path android:fillColor="#12CDE8" android:pathData="M25,62 C25,59 27,57 30,57 C33,57 35,59 35,62 L35,75 C35,78 33,80 30,80 C27,80 25,78 25,75 Z" />
+    <path android:fillColor="#08BFEF" android:pathData="M38,52 C38,49 40,47 43,47 C46,47 48,49 48,52 L48,77 C48,80 46,82 43,82 C40,82 38,80 38,77 Z" />
+    <path android:fillColor="#35D9E9" android:pathData="M51,40 C51,37 53,35 56,35 C59,35 61,37 61,40 L61,79 C61,82 59,84 56,84 C53,84 51,82 51,79 Z" />
+    <path android:fillColor="#FFB45D" android:pathData="M64,51 C64,48 66,46 69,46 C72,46 74,48 74,51 L74,77 C74,80 72,82 69,82 C66,82 64,80 64,77 Z" />
+    <path android:fillColor="#FF668B" android:pathData="M77,62 C77,59 79,57 82,57 C85,57 87,59 87,62 L87,75 C87,78 85,80 82,80 C79,80 77,78 77,75 Z" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M25,87 L42,98 M83,87 L66,98 M42,98 L66,98"
+        android:strokeColor="#16CDE8"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>
