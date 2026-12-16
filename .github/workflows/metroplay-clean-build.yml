@@ -1,0 +1,53 @@
+name: MetroPlay Clean App
+
+on:
+  push:
+    branches:
+      - rewrite/metroplay-innertubex
+    paths:
+      - "metroplay-app/**"
+      - "settings.gradle.kts"
+      - "gradle/**"
+      - ".github/workflows/metroplay-clean-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: metroplay-clean-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build phone and TV APKs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Build MetroPlay phone and TV
+        run: ./gradlew --no-daemon :metroplay-app:assemblePhoneDebug :metroplay-app:assembleTvDebug
+
+      - name: Upload debug APKs
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: metroplay-clean-phone-tv-debug
+          path: |
+            metroplay-app/build/outputs/apk/phone/debug/*.apk
+            metroplay-app/build/outputs/apk/tv/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
