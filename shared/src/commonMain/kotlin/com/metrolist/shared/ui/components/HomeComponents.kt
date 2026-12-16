@@ -253,30 +253,66 @@ fun MetroPlayHomeHero(
                             colors = listOf(
                                 colors.primary,
                                 colors.tertiary,
-                                colors.primary.copy(alpha = 0.88f),
+                                colors.primary.copy(alpha = 0.82f),
                             ),
                         ),
                     )
-                    .padding(horizontal = 22.dp, vertical = 22.dp),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 24.dp, vertical = 26.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "METROPLAY",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = colors.onPrimary.copy(alpha = 0.82f),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "METROPLAY",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.onPrimary.copy(alpha = 0.86f),
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(colors.onPrimary.copy(alpha = 0.14f))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
+                ) {
+                    listOf(8.dp, 15.dp, 11.dp, 20.dp, 9.dp).forEachIndexed { index, barHeight ->
+                        Box(
+                            Modifier
+                                .width(3.dp)
+                                .height(barHeight)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(colors.onPrimary.copy(alpha = if (index == 3) 1f else 0.72f)),
+                        )
+                    }
+                }
+            }
             Text(
                 text = "Your music. Your rhythm.",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
                 color = colors.onPrimary,
             )
             Text(
                 text = "Discover something worth listening to.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onPrimary.copy(alpha = 0.86f),
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.onPrimary.copy(alpha = 0.88f),
             )
+            Surface(
+                shape = RoundedCornerShape(100.dp),
+                color = colors.onPrimary.copy(alpha = 0.16f),
+                contentColor = colors.onPrimary,
+            ) {
+                Text(
+                    text = "DISCOVER  •  PLAY  •  REPEAT",
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
     }
 }
