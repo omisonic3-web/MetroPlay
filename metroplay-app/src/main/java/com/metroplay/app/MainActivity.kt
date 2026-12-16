@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -70,9 +69,9 @@ private fun MetroPlayStartScreen(isTv: Boolean) {
                 fontSize = if (isTv) 20.sp else 15.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                FeatureTile("Descoperă", "Muzică nouă", accent, isTv)
-                FeatureTile("Caută", "Artiști și melodii", accent, isTv)
-                FeatureTile("Bibliotecă", "Colecția ta", accent, isTv)
+                FeatureTile("Descoperă", "Muzică nouă", accent, isTv, Modifier.weight(1f))
+                FeatureTile("Caută", "Artiști și melodii", accent, isTv, Modifier.weight(1f))
+                FeatureTile("Bibliotecă", "Colecția ta", accent, isTv, Modifier.weight(1f))
             }
             Spacer(modifier = Modifier.weight(1f))
             Text(
@@ -86,10 +85,9 @@ private fun MetroPlayStartScreen(isTv: Boolean) {
 }
 
 @Composable
-private fun FeatureTile(title: String, subtitle: String, accent: Color, isTv: Boolean) {
+private fun FeatureTile(title: String, subtitle: String, accent: Color, isTv: Boolean, modifier: Modifier = Modifier) {
     Column(
-        modifier = Modifier
-            .weight(1f)
+        modifier = modifier
             .background(Color(0xFF142B3D), RoundedCornerShape(18.dp))
             .focusable()
             .padding(if (isTv) 24.dp else 14.dp),
