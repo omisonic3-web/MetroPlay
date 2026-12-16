@@ -339,12 +339,12 @@ android {
             matchingFallbacks += "release"
         }
         create("tv") {
-            // Dedicated Android TV build; shares playback and data code with the mobile app.
-            initWith(getByName("release"))
+            // Dedicated, independently installable Android TV build.
+            initWith(getByName("debug"))
             applicationIdSuffix = ".tv"
-            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
             manifestPlaceholders["appLabel"] = "MetroPlay TV"
-            matchingFallbacks += "release"
+            matchingFallbacks += "debug"
         }
         debug {
             applicationIdSuffix = ".debug"
