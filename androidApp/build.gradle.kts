@@ -338,6 +338,14 @@ android {
             isProfileable = true
             matchingFallbacks += "release"
         }
+        create("tv") {
+            // Dedicated Android TV build; shares playback and data code with the mobile app.
+            initWith(getByName("release"))
+            applicationIdSuffix = ".tv"
+            signingConfig = signingConfigs.getByName("debug")
+            manifestPlaceholders["appLabel"] = "MetroPlay TV"
+            matchingFallbacks += "release"
+        }
         debug {
             applicationIdSuffix = ".debug"
             manifestPlaceholders["appLabel"] = "@string/app_name_debug"
