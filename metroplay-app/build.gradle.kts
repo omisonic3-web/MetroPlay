@@ -45,9 +45,9 @@ android {
 dependencies {
     implementation(libs.activity)
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.compose.ui)
-    implementation(libs.androidx.compose.foundation)
-    implementation(libs.androidx.compose.material3)
+    implementation("androidx.compose.ui:ui:1.9.4")
+    implementation("androidx.compose.foundation:foundation:1.9.4")
+    implementation("androidx.compose.material3:material3:1.4.0")
     implementation(libs.ktor.client.okhttp)
     implementation("com.github.MetrolistGroup.innertubex:innertubex:v0.14.0")
     implementation(libs.media3.exoplayer)
