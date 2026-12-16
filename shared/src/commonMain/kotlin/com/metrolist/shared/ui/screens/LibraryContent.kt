@@ -822,7 +822,7 @@ private fun LibraryHeader(
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
                 Icon(
-                    imageVector = MetrolistIcons.LibraryMusic,
+                    imageVector = MetrolistIcons.AutoMirrored.Filled.QueueMusic,
                     contentDescription = null,
                     modifier = Modifier.padding(11.dp).size(20.dp),
                 )
