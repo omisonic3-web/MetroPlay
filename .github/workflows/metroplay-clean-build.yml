@@ -32,8 +32,11 @@ jobs:
           distribution: temurin
           java-version: "25"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Use preinstalled Android SDK
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+          echo "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools" >> "$GITHUB_PATH"
+          test -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}" || exit 1
 
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@v4
