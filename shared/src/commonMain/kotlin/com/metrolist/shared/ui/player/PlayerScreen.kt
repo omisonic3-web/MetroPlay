@@ -2513,7 +2513,13 @@ fun PlayerScreen(
                                                                             animatedVisibilityScope = this@AnimatedContent,
                                                                             boundsTransform = albumArtBoundsTransform,
                                                                             clipInOverlayDuringTransition = OverlayClip(albumArtShape),
-                                                                        ).aspectRatio(1f)
+                                                                        )
+                                                                        .aspectRatio(1f)
+                                                                        .graphicsLayer {
+                                                                            shadowElevation = 24.dp.toPx()
+                                                                            shape = albumArtShape
+                                                                            clip = true
+                                                                        }
                                                                         .clip(albumArtShape),
                                                             ) {
                                                                 CrossfadeArtwork(
