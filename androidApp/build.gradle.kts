@@ -338,6 +338,14 @@ android {
             isProfileable = true
             matchingFallbacks += "release"
         }
+        create("tv") {
+            // Dedicated, independently installable Android TV build.
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".tv"
+            isDebuggable = false
+            manifestPlaceholders["appLabel"] = "MetroPlay TV"
+            matchingFallbacks += "debug"
+        }
         debug {
             applicationIdSuffix = ".debug"
             manifestPlaceholders["appLabel"] = "@string/app_name_debug"
