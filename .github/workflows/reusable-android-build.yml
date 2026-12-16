@@ -112,7 +112,7 @@ jobs:
           LYPRIO_HMAC_KEY: ${{ secrets.LYPRIO_HMAC_KEY }}
         run: |
           set -euo pipefail
-          if [[ "$BUILD_VARIANT" != "debug" && "$BUILD_VARIANT" != "release" && "$BUILD_VARIANT" != "foss" ]]; then
+          if [[ "$BUILD_VARIANT" != "debug" && "$BUILD_VARIANT" != "release" && "$BUILD_VARIANT" != "foss" && "$BUILD_VARIANT" != "tv" ]]; then
             echo "Unsupported Android variant: $BUILD_VARIANT" >&2
             exit 1
           fi
@@ -171,7 +171,7 @@ jobs:
         run: android --sdk="$ANDROID_HOME" --no-metrics sdk install platform-tools < <(yes)
 
       - name: Prepare Android signing
-        if: inputs.variant != 'debug'
+        if: inputs.variant != 'debug' && inputs.variant != 'tv'
         id: signing
         uses: ./.github/actions/prepare-android-signing
         env:
@@ -212,6 +212,7 @@ jobs:
             debug) gradle_variant=standardDebug; apk_subdir=standard/debug ;;
             release) gradle_variant=standardRelease; apk_subdir=standard/release ;;
             foss) gradle_variant=fossRelease; apk_subdir=foss/release ;;
+            tv) gradle_variant=standardTv; apk_subdir=standard/tv ;;
             *)
               echo "Unsupported Android variant: $BUILD_VARIANT" >&2
               exit 1
@@ -224,7 +225,7 @@ jobs:
           if [[ "$VERIFICATION_ONLY" == "true" ]]; then
             extra_args+=(-Pmetrolist.sourceRevision=)
           fi
-          if [[ "$BUILD_VARIANT" != "debug" ]]; then
+          if [[ "$BUILD_VARIANT" == "release" || "$BUILD_VARIANT" == "foss" ]]; then
             tasks=(":androidApp:assemble$gradle_variant_task")
             # Matches persist-configuration-cache above: keep credentials out of the entry.
             extra_args=(--no-configuration-cache)
