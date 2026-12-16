@@ -48,10 +48,8 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.ktor.client.okhttp)
     implementation("com.github.MetrolistGroup.innertubex:innertubex:v0.14.0")
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
-    debugImplementation(libs.androidx.compose.ui.tooling)
 }
