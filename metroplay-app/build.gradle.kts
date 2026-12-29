@@ -13,7 +13,7 @@ android {
         applicationId = "com.metrolist.music"
         minSdk = 24
         targetSdk = 35
-        versionCode = providers.gradleProperty("metroplayVersionCode").orElse("1").get().toInt()
+        versionCode = providers.gradleProperty("metroplayVersionCode").orElse("157").get().toInt()
         versionName = providers.gradleProperty("metroplayVersionName").orElse("0.1.0").get()
     }
 
