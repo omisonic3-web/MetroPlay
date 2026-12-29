@@ -13,8 +13,8 @@ android {
         applicationId = "com.metrolist.music"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("metroplayVersionCode").orElse("1").get().toInt()
+        versionName = providers.gradleProperty("metroplayVersionName").orElse("0.1.0").get()
     }
 
     flavorDimensions += "device"
@@ -28,6 +28,25 @@ android {
             dimension = "device"
             applicationId = "com.metrolist.music.tv"
             buildConfigField("String", "DEVICE_MODE", "\"tv\"")
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("METROPLAY_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("METROPLAY_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("METROPLAY_KEY_ALIAS")
+                keyPassword = System.getenv("METROPLAY_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
         }
     }
 
