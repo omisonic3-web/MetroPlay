@@ -23,7 +23,7 @@ import com.metrolist.shared.generated.resources.unknown_artist
 import com.metrolist.shared.model.ArtistSource
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.settings.Settings
-import com.metrolist.shared.settings.displayName
+import com.metrolist.shared.settings.displayNames
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -140,7 +140,7 @@ object DiscordRpcState {
                 playing = isPlaying,
             )
 
-        val artistName = song.artists.joinToString { it.displayName }.ifEmpty { labels.unknownArtist }
+        val artistName = song.artists.displayNames().ifEmpty { labels.unknownArtist }
         val songTitle = song.title
         val artist = song.artists.firstOrNull()
         val artistIcon =
@@ -185,6 +185,7 @@ object DiscordRpcState {
                 basicBtn1Label = labels.button1,
                 basicBtn2Label = labels.button2,
                 unknownAlbum = labels.unknownAlbum,
+                playlistName = PlayerState.discordPlaylistName(),
             )
 
         DiscordRpcManager.setActivity(

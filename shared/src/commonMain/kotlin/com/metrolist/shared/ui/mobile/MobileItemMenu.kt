@@ -2,15 +2,9 @@
 
 package com.metrolist.shared.ui.mobile
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,8 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.isHistoryPlaylistId
 import com.metrolist.shared.db.refreshHistoryPlaylist
@@ -37,11 +29,13 @@ import com.metrolist.shared.model.ArtistItem
 import com.metrolist.shared.model.EpisodeItem
 import com.metrolist.shared.model.PlaylistItem
 import com.metrolist.shared.model.PodcastItem
+import com.metrolist.shared.model.QueuePlaylist
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.YTItem
 import com.metrolist.shared.model.canEdit
 import com.metrolist.shared.model.toSongItem
 import com.metrolist.shared.playback.PlayerSession
+import com.metrolist.shared.playback.fromPlaylist
 import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.settings.HiddenLibraryItems
 import com.metrolist.shared.state.AlbumLikeState
@@ -50,7 +44,6 @@ import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.storage.trackedDownloadPlaylistId
 import com.metrolist.shared.ui.components.AlertDialog
-import com.metrolist.shared.ui.components.ModalBottomSheet
 import com.metrolist.shared.ui.components.isDislikedAsState
 import com.metrolist.shared.ui.components.isLikedAsState
 import com.metrolist.shared.ui.components.localizedBuiltinPlaylist
@@ -58,7 +51,8 @@ import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.BuiltinPlaylistMenu
 import com.metrolist.shared.ui.menu.MediaDownloadState
 import com.metrolist.shared.ui.menu.MediaMenuPlaybackActions
-import com.metrolist.shared.ui.menu.MediaMenuSheetContent
+import com.metrolist.shared.ui.menu.MediaMenuSheet
+import com.metrolist.shared.ui.menu.SongMetadataEditorDialog
 import com.metrolist.shared.ui.menu.action
 import com.metrolist.shared.ui.menu.albumMediaMenuModel
 import com.metrolist.shared.ui.menu.artistMediaMenuModel
@@ -71,7 +65,6 @@ import com.metrolist.shared.ui.menu.rememberSpeedDialToggle
 import com.metrolist.shared.ui.menu.songMediaMenuModel
 import com.metrolist.shared.ui.menu.withMediaMenuSongs
 import com.metrolist.shared.ui.playback.PlaybackController
-import com.metrolist.shared.ui.theme.ComponentShapes
 import com.metrolist.shared.utils.ShareUrls
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -79,9 +72,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import com.metrolist.shared.db.entities.toSongItem as storedSongToSongItem
-import com.metrolist.shared.ui.components.rememberModalSheetState as rememberBottomSheetState
 
-private suspend fun loadPlaylistMenuSongs(
+internal suspend fun loadPlaylistMenuSongs(
     item: PlaylistItem,
     database: MusicDatabase,
 ): List<SongItem> {
@@ -105,10 +97,12 @@ private suspend fun loadPlaylistMenuSongs(
 @Composable
 internal fun MobileItemMenu(
     item: YTItem,
+    queuePlaylist: QueuePlaylist?,
     removeFromPlaylist: (() -> Unit)?,
     removeLabel: String?,
-    onRenamePlaylist: (PlaylistItem) -> Unit,
+    onEditPlaylist: (PlaylistItem) -> Unit,
     onDeletePlaylist: (PlaylistItem) -> Unit,
+    onExportPlaylist: (PlaylistItem) -> Unit,
     database: MusicDatabase,
     playbackController: PlaybackController,
     playerSession: PlayerSession,
@@ -142,104 +136,103 @@ internal fun MobileItemMenu(
             val song = rememberSongWithAlbum(item as? SongItem ?: (item as EpisodeItem).toSongItem())
             val pin = rememberSpeedDialToggle(song, database)
             val deleteUploadAction = rememberDeleteUploadAction(song, database, onDismiss)
-            val sheetState = rememberBottomSheetState(SheetValue.Hidden)
-            ModalBottomSheet(
-                sheetState = sheetState,
-                onDismissRequest = { onDismiss() },
-                shape = ComponentShapes.BottomSheetShape,
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = 16.dp),
-                ) {
-                    MediaMenuSheetContent(
-                        songMediaMenuModel(
-                            song = song,
-                            deleteUploadAction = deleteUploadAction,
-                            onDismiss = { onDismiss() },
-                            isLiked = SongLikeState.isLikedAsState(song.id),
-                            isDisliked = SongLikeState.isDislikedAsState(song.id),
-                            isPinned = pin.isPinned,
-                            isGuest = isGuest,
-                            onShowDetails = {
-                                onDismiss()
-                                onShowSongDetails(song)
-                            },
-                            onBlockArtist =
-                                song.artists.firstOrNull { it.id != null }?.let { artist ->
-                                    { BlockedContent.blockArtist(artist) }
-                                },
-                            onSuggestToHost = { listenTogetherManager.suggestTrack(song) },
-                            downloadState =
-                                if (song.id in
-                                    downloadedSongIds
-                                ) {
-                                    MediaDownloadState.DOWNLOADED
-                                } else {
-                                    MediaDownloadState.NOT_DOWNLOADED
-                                },
-                            onDownload =
-                                if (song.isLocal) {
-                                    null
-                                } else {
-                                    {
-                                        if (song.id in
-                                            downloadedSongIds
-                                        ) {
-                                            onRemoveDownloads(listOf(song.id))
-                                        } else {
-                                            onDownloadSong(song)
-                                        }
-                                    }
-                                },
-                            onPlay =
-                                if (isGuest) {
-                                    null
-                                } else {
-                                    { playbackController.play(song) }
-                                },
-                            onLike = { SongLikeState.toggleLike(song) },
-                            onDislike = { playerSession.toggleDislike(song) },
-                            onStartRadio = { playbackController.startRadio(song) },
-                            onShare = {
-                                (onShareText ?: onCopyText).invoke(ShareUrls.song(song.id))
-                            },
-                            onAltShare = {
-                                onCopyText(ShareUrls.song(song.id))
-                            },
-                            onPlayNext = { playbackController.playNext(listOf(song)) },
-                            onAddToQueue = { playbackController.addToQueue(listOf(song)) },
-                            onTogglePin = pin.toggle,
-                            onAddToPlaylist = {
-                                onAddToPlaylist(song)
-                                onDismiss()
-                            },
-                            onGoToArtist = { artistId ->
-                                onDismiss()
-                                onOpenArtist(artistId)
-                            },
-                            onGoToAlbum =
-                                song.album?.id?.let { albumId ->
-                                    {
-                                        onDismiss()
-                                        onOpenAlbum(albumId, song.album.name)
-                                    }
-                                },
-                            onRemove =
-                                removeFromPlaylist?.let { remove ->
-                                    {
-                                        onDismiss()
-                                        remove()
-                                    }
-                                },
-                            removeLabel = removeLabel,
-                        ),
-                    )
-                }
+            var editing by remember(song.id) { mutableStateOf(false) }
+            if (editing) {
+                SongMetadataEditorDialog(
+                    song = song,
+                    database = database,
+                    onSaved = onDismiss,
+                    onDismiss = { editing = false },
+                )
+                return
             }
+            MediaMenuSheet(
+                onDismiss = { onDismiss() },
+                model =
+                    songMediaMenuModel(
+                        song = song,
+                        deleteUploadAction = deleteUploadAction,
+                        onDismiss = { onDismiss() },
+                        isLiked = SongLikeState.isLikedAsState(song.id),
+                        isDisliked = SongLikeState.isDislikedAsState(song.id),
+                        isPinned = pin.isPinned,
+                        isGuest = isGuest,
+                        onShowDetails = {
+                            onDismiss()
+                            onShowSongDetails(song)
+                        },
+                        onBlockArtist =
+                            song.artists.firstOrNull { it.id != null }?.let { artist ->
+                                { BlockedContent.blockArtist(artist) }
+                            },
+                        onSuggestToHost = { listenTogetherManager.suggestTrack(song) },
+                        downloadState =
+                            if (song.id in
+                                downloadedSongIds
+                            ) {
+                                MediaDownloadState.DOWNLOADED
+                            } else {
+                                MediaDownloadState.NOT_DOWNLOADED
+                            },
+                        onDownload =
+                            if (song.isLocal) {
+                                null
+                            } else {
+                                {
+                                    if (song.id in
+                                        downloadedSongIds
+                                    ) {
+                                        onRemoveDownloads(listOf(song.id))
+                                    } else {
+                                        onDownloadSong(song)
+                                    }
+                                }
+                            },
+                        onPlay =
+                            if (isGuest) {
+                                null
+                            } else {
+                                { playbackController.play(song.fromPlaylist(queuePlaylist?.copy(title = null))) }
+                            },
+                        onLike = { SongLikeState.toggleLike(song) },
+                        onDislike = { playerSession.toggleDislike(song) },
+                        onStartRadio = { playbackController.startRadio(song) },
+                        onShare = {
+                            (onShareText ?: onCopyText).invoke(ShareUrls.song(song.id))
+                        },
+                        onAltShare = {
+                            onCopyText(ShareUrls.song(song.id))
+                        },
+                        onPlayNext = { playbackController.playNext(listOf(song.fromPlaylist(queuePlaylist))) },
+                        onAddToQueue = { playbackController.addToQueue(listOf(song.fromPlaylist(queuePlaylist))) },
+                        onTogglePin = pin.toggle,
+                        pinMoves = pin.moves,
+                        onAddToPlaylist = {
+                            onAddToPlaylist(song)
+                            onDismiss()
+                        },
+                        onGoToArtist = { artistId ->
+                            onDismiss()
+                            onOpenArtist(artistId)
+                        },
+                        onGoToAlbum =
+                            song.album?.id?.let { albumId ->
+                                {
+                                    onDismiss()
+                                    onOpenAlbum(albumId, song.album.name)
+                                }
+                            },
+                        onRemove =
+                            removeFromPlaylist?.let { remove ->
+                                {
+                                    onDismiss()
+                                    remove()
+                                }
+                            },
+                        removeLabel = removeLabel,
+                        onEdit = { editing = true },
+                    ),
+            )
         }
 
         is PlaylistItem -> {
@@ -279,77 +272,66 @@ internal fun MobileItemMenu(
                     },
                     resetArtistShuffle = true,
                 )
-            val sheetState = rememberBottomSheetState(SheetValue.Hidden)
-            ModalBottomSheet(
-                sheetState = sheetState,
-                onDismissRequest = { onDismiss() },
-                shape = ComponentShapes.BottomSheetShape,
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = 16.dp),
-                ) {
-                    MediaMenuSheetContent(
-                        playlistMediaMenuModel(
-                            playlist = item,
-                            isFavorite = bookmark.isBookmarked,
-                            onFavorite = bookmark.toggle.takeUnless { item.id.startsWith("auto:") },
-                            onRename =
-                                if (canEditPlaylist) {
-                                    ({ onRenamePlaylist(item) })
-                                } else {
-                                    null
-                                },
-                            onDelete =
-                                if (canEditPlaylist) {
-                                    ({ onDeletePlaylist(item) })
-                                } else {
-                                    null
-                                },
-                            onDismiss = { onDismiss() },
-                            isPinned = pin.isPinned,
-                            downloadState = playlistDownloadState,
-                            onDownload = downloadPlaylistAction,
-                            onPlay = playbackActions::play,
-                            onShuffle = playbackActions::shuffle,
-                            onPlayNext = playbackActions::playNext,
-                            onAddToQueue = playbackActions::addToQueue,
-                            onTogglePin = pin.toggle,
-                            onHideFromLibrary =
+            MediaMenuSheet(
+                onDismiss = { onDismiss() },
+                model =
+                    playlistMediaMenuModel(
+                        playlist = item,
+                        isFavorite = bookmark.isBookmarked,
+                        onFavorite = bookmark.toggle.takeUnless { item.id.startsWith("auto:") },
+                        onEdit =
+                            if (canEditPlaylist) {
+                                ({ onEditPlaylist(item) })
+                            } else {
+                                null
+                            },
+                        onDelete =
+                            if (canEditPlaylist) {
+                                ({ onDeletePlaylist(item) })
+                            } else {
+                                null
+                            },
+                        onDismiss = { onDismiss() },
+                        isPinned = pin.isPinned,
+                        downloadState = playlistDownloadState,
+                        onDownload = downloadPlaylistAction,
+                        onExport = { onExportPlaylist(item) },
+                        onPlay = playbackActions::play,
+                        onShuffle = playbackActions::shuffle,
+                        onPlayNext = playbackActions::playNext,
+                        onAddToQueue = playbackActions::addToQueue,
+                        onTogglePin = pin.toggle,
+                        pinMoves = pin.moves,
+                        onHideFromLibrary =
+                            {
+                                HiddenLibraryItems.hide(
+                                    item,
+                                )
+                            }.takeUnless { item.id.startsWith("auto:") || isHistoryPlaylistId(item.id) },
+                        onShare =
+                            if (item.id.startsWith("auto:")) {
+                                null
+                            } else {
                                 {
-                                    HiddenLibraryItems.hide(
-                                        item,
-                                    )
-                                }.takeUnless { item.id.startsWith("auto:") || isHistoryPlaylistId(item.id) },
-                            onShare =
-                                if (item.id.startsWith("auto:")) {
-                                    null
-                                } else {
-                                    {
-                                        onDismiss()
-                                        onCopyText(ShareUrls.playlist(item.id))
-                                    }
-                                },
-                            additionalActions =
-                                if (!canEditPlaylist && !item.id.startsWith("auto:")) {
-                                    listOf(
-                                        action(
-                                            MetrolistIcons.Outlined.Edit,
-                                            stringResource(Res.string.edit_playlist_cover),
-                                            onDismiss,
-                                            { onRenamePlaylist(item) },
-                                        ),
-                                    )
-                                } else {
-                                    emptyList()
-                                },
-                        ),
-                    )
-                }
-            }
+                                    onDismiss()
+                                    onCopyText(ShareUrls.playlist(item.id))
+                                }
+                            },
+                        additionalActions =
+                            if (!canEditPlaylist && !item.id.startsWith("auto:")) {
+                                listOf(
+                                    action(
+                                        MetrolistIcons.Outlined.Edit,
+                                        stringResource(Res.string.edit_playlist_cover),
+                                        onDismiss,
+                                        { onEditPlaylist(item) },
+                                    ),
+                                )
+                            } else {
+                                emptyList()
+                            },
+                    ),
+            )
         }
 
         is AlbumItem -> {
@@ -379,62 +361,50 @@ internal fun MobileItemMenu(
                     },
                     resetArtistShuffle = true,
                 )
-            val sheetState = rememberBottomSheetState(SheetValue.Hidden)
-            ModalBottomSheet(
-                sheetState = sheetState,
-                onDismissRequest = { onDismiss() },
-                shape = ComponentShapes.BottomSheetShape,
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = 16.dp),
-                ) {
-                    MediaMenuSheetContent(
-                        albumMediaMenuModel(
-                            album = item,
-                            isFavorite = isFavorite,
-                            onFavorite = {
-                                scope.launch {
-                                    try {
-                                        AlbumLikeState.toggleAlbumLike(item, resolveSongs()) { result ->
-                                            if (result.exceptionOrNull() !is AlbumLikeToggleAlreadyInProgressException &&
-                                                result.isFailure
-                                            ) {
-                                                onError(errorText)
-                                            }
+            MediaMenuSheet(
+                onDismiss = { onDismiss() },
+                model =
+                    albumMediaMenuModel(
+                        album = item,
+                        isFavorite = isFavorite,
+                        onFavorite = {
+                            scope.launch {
+                                try {
+                                    AlbumLikeState.toggleAlbumLike(item, resolveSongs()) { result ->
+                                        if (result.exceptionOrNull() !is AlbumLikeToggleAlreadyInProgressException &&
+                                            result.isFailure
+                                        ) {
+                                            onError(errorText)
                                         }
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (_: Exception) {
-                                        onError(errorText)
                                     }
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) {
+                                    onError(errorText)
                                 }
-                            },
-                            onDismiss = { onDismiss() },
-                            isPinned = pin.isPinned,
-                            downloadState =
-                                if (albumIsDownloaded) MediaDownloadState.DOWNLOADED else MediaDownloadState.NOT_DOWNLOADED,
-                            onDownload = downloadAlbumAction,
-                            onPlay = playbackActions::play,
-                            onShuffle = playbackActions::shuffle,
-                            onPlayNext = playbackActions::playNext,
-                            onAddToQueue = playbackActions::addToQueue,
-                            onTogglePin = pin.toggle,
-                            onShare = {
-                                onDismiss()
-                                onCopyText(ShareUrls.album(item.id))
-                            },
-                            onGoToArtist = { artistId ->
-                                onDismiss()
-                                onOpenArtist(artistId)
-                            },
-                        ),
-                    )
-                }
-            }
+                            }
+                        },
+                        onDismiss = { onDismiss() },
+                        isPinned = pin.isPinned,
+                        downloadState =
+                            if (albumIsDownloaded) MediaDownloadState.DOWNLOADED else MediaDownloadState.NOT_DOWNLOADED,
+                        onDownload = downloadAlbumAction,
+                        onPlay = playbackActions::play,
+                        onShuffle = playbackActions::shuffle,
+                        onPlayNext = playbackActions::playNext,
+                        onAddToQueue = playbackActions::addToQueue,
+                        onTogglePin = pin.toggle,
+                        pinMoves = pin.moves,
+                        onShare = {
+                            onDismiss()
+                            onCopyText(ShareUrls.album(item.id))
+                        },
+                        onGoToArtist = { artistId ->
+                            onDismiss()
+                            onOpenArtist(artistId)
+                        },
+                    ),
+            )
         }
 
         is ArtistItem -> {
@@ -449,37 +419,25 @@ internal fun MobileItemMenu(
                     },
                     resetArtistShuffle = true,
                 )
-            val sheetState = rememberBottomSheetState(SheetValue.Hidden)
-            ModalBottomSheet(
-                sheetState = sheetState,
-                onDismissRequest = { onDismiss() },
-                shape = ComponentShapes.BottomSheetShape,
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = 16.dp),
-                ) {
-                    MediaMenuSheetContent(
-                        artistMediaMenuModel(
-                            artist = item,
-                            onDismiss = { onDismiss() },
-                            isPinned = pin.isPinned,
-                            onPlay = playbackActions::play,
-                            onShuffle = playbackActions::shuffle,
-                            onPlayNext = playbackActions::playNext,
-                            onAddToQueue = playbackActions::addToQueue,
-                            onTogglePin = pin.toggle,
-                            onShare = {
-                                onDismiss()
-                                onCopyText(ShareUrls.artist(item.id))
-                            },
-                        ),
-                    )
-                }
-            }
+            MediaMenuSheet(
+                onDismiss = { onDismiss() },
+                model =
+                    artistMediaMenuModel(
+                        artist = item,
+                        onDismiss = { onDismiss() },
+                        isPinned = pin.isPinned,
+                        onPlay = playbackActions::play,
+                        onShuffle = playbackActions::shuffle,
+                        onPlayNext = playbackActions::playNext,
+                        onAddToQueue = playbackActions::addToQueue,
+                        onTogglePin = pin.toggle,
+                        pinMoves = pin.moves,
+                        onShare = {
+                            onDismiss()
+                            onCopyText(ShareUrls.artist(item.id))
+                        },
+                    ),
+            )
         }
 
         is PodcastItem -> {
@@ -494,38 +452,26 @@ internal fun MobileItemMenu(
                     },
                     resetArtistShuffle = true,
                 )
-            val sheetState = rememberBottomSheetState(SheetValue.Hidden)
-            ModalBottomSheet(
-                sheetState = sheetState,
-                onDismissRequest = { onDismiss() },
-                shape = ComponentShapes.BottomSheetShape,
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = 16.dp),
-                ) {
-                    MediaMenuSheetContent(
-                        podcastMediaMenuModel(
-                            podcast = item,
-                            onDismiss = { onDismiss() },
-                            isPinned = pin.isPinned,
-                            onPlay = playbackActions::play,
-                            onShuffle = playbackActions::shuffle,
-                            onPlayOldestFirst = playbackActions::playOldestFirst,
-                            onPlayNext = playbackActions::playNext,
-                            onAddToQueue = playbackActions::addToQueue,
-                            onTogglePin = pin.toggle,
-                            onShare = {
-                                onDismiss()
-                                onCopyText(ShareUrls.podcast(item.id))
-                            },
-                        ),
-                    )
-                }
-            }
+            MediaMenuSheet(
+                onDismiss = { onDismiss() },
+                model =
+                    podcastMediaMenuModel(
+                        podcast = item,
+                        onDismiss = { onDismiss() },
+                        isPinned = pin.isPinned,
+                        onPlay = playbackActions::play,
+                        onShuffle = playbackActions::shuffle,
+                        onPlayOldestFirst = playbackActions::playOldestFirst,
+                        onPlayNext = playbackActions::playNext,
+                        onAddToQueue = playbackActions::addToQueue,
+                        onTogglePin = pin.toggle,
+                        pinMoves = pin.moves,
+                        onShare = {
+                            onDismiss()
+                            onCopyText(ShareUrls.podcast(item.id))
+                        },
+                    ),
+            )
         }
 
         else -> {

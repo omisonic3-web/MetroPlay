@@ -196,11 +196,20 @@ class PlaybackControllerPlayerSession(
 
     override fun setPlaybackSpeed(speed: Float) = controller.setPlaybackSpeed(speed)
 
+    override val podcastSeekActive get() = controller.podcastSeekActive
+
     override fun skipToNext() = controller.skipToNext()
 
     override fun skipToPrevious() = controller.skipToPrevious()
 
-    override fun skipToQueueEntry(entryKey: Long) {
+    override fun skipToNextTrack() = controller.skipToNextTrack()
+
+    override fun skipToPreviousTrack() = controller.skipToPreviousTrack()
+
+    override fun skipToQueueEntry(
+        entryKey: Long,
+        backward: Boolean,
+    ) {
         val song = queueSong(entryKey) ?: return
         if (entryKey < 0) {
             controller.playSuggestedTrack(song)
@@ -209,6 +218,7 @@ class PlaybackControllerPlayerSession(
                 controller.state.value
                     .queuedEntries()
                     .indexOfFirst { it.key == entryKey },
+                backward = backward,
             )
         }
     }
@@ -343,6 +353,8 @@ class PlaybackControllerPlayerSession(
     ) = controller.startSleepTimer(durationMs, fadeOut, finishCurrentSong)
 
     override fun stopAfterCurrentSong(fadeOut: Boolean) = controller.stopSleepTimerAfterCurrentSong(fadeOut)
+
+    override fun stopAtEndOfPlaylist(fadeOut: Boolean) = controller.stopSleepTimerAtEndOfPlaylist(fadeOut)
 
     override fun cancelSleepTimer() = controller.cancelSleepTimer()
 

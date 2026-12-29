@@ -51,7 +51,6 @@ import com.metrolist.shared.generated.resources.search_no_results
 import com.metrolist.shared.model.CollectionMeta
 import com.metrolist.shared.model.CollectionSort
 import com.metrolist.shared.model.PlaylistItem
-import com.metrolist.shared.model.PlaylistSongSort
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.SortDirection
 import com.metrolist.shared.model.defaultDirection
@@ -60,6 +59,8 @@ import com.metrolist.shared.model.indexOfPlaylistOccurrence
 import com.metrolist.shared.model.isReordering
 import com.metrolist.shared.model.presentCollection
 import com.metrolist.shared.model.sortedForLikedPlaylist
+import com.metrolist.shared.playback.fromPlaylist
+import com.metrolist.shared.playback.mixingQueueOrigin
 import com.metrolist.shared.settings.ArtistNameAliases
 import com.metrolist.shared.settings.SavedPlaylistCollectionSorting
 import com.metrolist.shared.settings.SavedPlaylistSongSorting
@@ -149,6 +150,9 @@ fun StoredPlaylistContent(
     loadCompleteSongs: (suspend () -> List<SongItem>?)? = null,
     onDownload: (List<SongItem>) -> Unit,
     onAddToPlaylist: (List<SongItem>) -> Unit,
+    /** The id Mix stores this collection under, when it can be mixed while it plays in its own order. */
+    mixingPlaylistId: String? = null,
+    onEditTransition: ((SongItem, SongItem) -> Unit)? = null,
     trackContainer: @Composable (SongItem, Boolean, @Composable () -> Unit) -> Unit = { _, _, content -> content() },
 ) {
     val isDownloadedCollection = id == "local:downloaded"
@@ -209,7 +213,7 @@ fun StoredPlaylistContent(
     var pendingRemoval by remember(id) { mutableStateOf<Set<String>?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     val metadataRevision by SongMetadataState.revision.collectAsState()
-    val listeningTimes = SongMetadataState.listeningTimes(playlistSort == PlaylistSongSort.LISTENING_TIME)
+    val playbackValues = SongMetadataState.playbackValues(playlistSort.takeIf { onReorderSongs != null })
     val likedSongRecency by SongLikeState.likedSongRecency.collectAsState()
     val cachedCustomOrder =
         remember(isCachedCollection, Settings.shared.cachedSongsCustomOrder) {
@@ -223,7 +227,7 @@ fun StoredPlaylistContent(
             likedSongRecency,
             downloadFilterState,
             metadataRevision,
-            listeningTimes,
+            playbackValues,
             collectionMetadata,
             playCounts,
             collectionDirection,
@@ -239,6 +243,7 @@ fun StoredPlaylistContent(
             mutableStateOf<List<SongItem>?>(null)
         }
     LaunchedEffect(preparedSongs) {
+        if (playbackValues == null) return@LaunchedEffect
         preparedSongs.value =
             withContext(Dispatchers.Default) {
                 when {
@@ -260,7 +265,7 @@ fun StoredPlaylistContent(
                                 playlistSort,
                                 playlistSortDirection,
                                 likedSongRecency,
-                                listeningTimes,
+                                playbackValues,
                             )
                     }
 
@@ -294,6 +299,9 @@ fun StoredPlaylistContent(
         rememberUpdatedState(collectionMetadata == null || collectionSort != CollectionSort.MOST_PLAYED || playCountsLoaded)
     val currentOrderedSongs = rememberUpdatedState(preparedSongs.value)
     val currentQuery = rememberUpdatedState(query)
+    val currentSongs = rememberUpdatedState(songs)
+    val inPlaylistOrder =
+        remember(mixingPlaylistId, displayedSongs, songs) { mixingQueueOrigin(mixingPlaylistId, displayedSongs, songs) != null }
 
     fun playCollection(
         song: SongItem? = null,
@@ -308,13 +316,14 @@ fun StoredPlaylistContent(
             scope.launch {
                 val complete =
                     if (hasMoreSongs && loadCompleteSongs != null) {
-                        loadCompleteSongs()
-                            ?.sortedForLikedPlaylist(
-                                playlistSort,
-                                playlistSortDirection,
-                                SongLikeState.likedSongRecency.value,
-                                listeningTimes,
-                            ) ?: return@launch
+                        val allSongs = loadCompleteSongs() ?: return@launch
+                        val sort = playlistSort
+                        allSongs.sortedForLikedPlaylist(
+                            sort,
+                            playlistSortDirection,
+                            SongLikeState.likedSongRecency.value,
+                            SongMetadataState.playbackValuesSnapshot(sort),
+                        )
                     } else {
                         snapshotFlow { currentPlayCountsReady.value to currentOrderedSongs.value }
                             .first { (ready, prepared) -> ready && prepared != null }
@@ -323,20 +332,22 @@ fun StoredPlaylistContent(
                 if (playback.explicitPlaybackGeneration != expectedGeneration) {
                     return@launch
                 }
-                val playable =
-                    (if (song == null) complete.filterForPlaylistSearch(currentQuery.value) else complete)
-                        .filterNot { it.isUnavailable }
+                val queue = if (song == null) complete.filterForPlaylistSearch(currentQuery.value) else complete
+                val playable = queue.filterNot { it.isUnavailable }.fromPlaylist(id = null, title = title)
                 if (shuffle) {
                     playback.shuffleQueueAtGeneration(expectedGeneration, playable)
                 } else {
                     val target = song?.let { playable.indexOfPlaylistOccurrence(it) } ?: 0
                     if (target in playable.indices) {
-                        playback.playQueueAtGeneration(expectedGeneration, playable, target)
+                        val origin = mixingQueueOrigin(mixingPlaylistId, queue, currentSongs.value)
+                        playback.playQueueAtGeneration(expectedGeneration, playable, target, mixingOrigin = origin)
                     }
                 }
             },
         )
     }
+
+    fun queuedSelection() = selectedSongs.fromPlaylist(id = null, title = title)
 
     PlaylistContent(
         isTrackSelected = { selection.isSelected(it.id) },
@@ -370,6 +381,8 @@ fun StoredPlaylistContent(
         onTrackMenuClick = { song, _ -> onTrackMenu(song) },
         searchQuery = query,
         onSearchQueryChange = { query = it },
+        mixingPlaylistId = mixingPlaylistId,
+        onEditTransition = onEditTransition.takeIf { inPlaylistOrder && !selection.active },
         onTrackLongClick = { song ->
             if (!reorderMode) {
                 selection.selectRange(song.id, displayedSongs.map { it.id })
@@ -382,17 +395,18 @@ fun StoredPlaylistContent(
                 selectedSongs = selectedSongs,
                 onPlay = {
                     pendingPlayState.cancel()
-                    selectedSongs.firstOrNull { !it.isUnavailable }?.let { playback.play(it, selectedSongs) }
+                    val queue = queuedSelection()
+                    queue.firstOrNull { !it.isUnavailable }?.let { playback.play(it, queue) }
                 },
                 onShuffle = {
                     pendingPlayState.cancel()
-                    playback.shuffleQueue(selectedSongs)
+                    playback.shuffleQueue(queuedSelection())
                 },
                 allSelected = selection.allSelected(displayedIds),
                 onDone = selection::exit,
                 onSelectAll = { selection.toggleAll(displayedIds) },
-                onPlayNext = { playback.playNext(selectedSongs) },
-                onAddToQueue = { playback.addToQueue(selectedSongs) },
+                onPlayNext = { playback.playNext(queuedSelection()) },
+                onAddToQueue = { playback.addToQueue(queuedSelection()) },
                 onDownload = { onDownload(selectedSongs) },
                 onAddToPlaylist = { onAddToPlaylist(selectedSongs) },
                 onRemove =
@@ -492,6 +506,7 @@ fun StoredPlaylistContent(
                             canReorder = true,
                             onSortChange = {
                                 playlistSort = it
+                                playlistSortDirection = it.directionOnSelection(playlistSortDirection)
                                 Settings.shared.setPlaylistSongSorting(
                                     playlistSortingKey,
                                     SavedPlaylistSongSorting(it, playlistSortDirection),

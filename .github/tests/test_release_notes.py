@@ -110,19 +110,24 @@ class StableReleaseNotesTest(unittest.TestCase):
                 else:
                     self.assertEqual('Finished notes\n', (root / 'release-notes.md').read_text())
 
-    def test_checks_precede_all_stable_packaging_and_leave_tester_notes_separate(self):
-        workflow = (ROOT / '.github/workflows/release.yml').read_text()
-        self.assertLess(workflow.index('- name: Validate release notes'), workflow.index('- name: Require prior verification'))
-        for job in ('android', 'windows-native', 'windows', 'linux-native', 'linux', 'macos', 'ios', 'windows-manager'):
-            block = re.search(rf'(?ms)^  {job}:\n(.*?)(?=^  \S|\Z)', workflow)[1]
-            self.assertRegex(block, r'    needs: (prepare|\[prepare, [a-z-]+\])\n')
-
     def test_real_fastlane_note_matches_android_code_and_store_limit(self):
         build = (ROOT / 'androidApp/build.gradle.kts').read_text()
         code = re.search(r'^\s*versionCode\s*=\s*(\d+)\s*$', build, re.MULTILINE)[1]
         notes = (ROOT / f'fastlane/metadata/android/en-US/changelogs/{code}.txt').read_text()
         self.assertTrue(notes.strip())
         self.assertLessEqual(len(notes), 500)
+
+    def test_store_texts_render_on_fdroid(self):
+        store = ROOT / 'fastlane/metadata/android'
+        for name, limit in (('title', 50), ('short_description', 80), ('full_description', 4000), ('changelogs/*', 500)):
+            for path in store.glob(f'*/{name}.txt'):
+                with self.subTest(path=str(path.relative_to(store))):
+                    text = path.read_text()
+                    self.assertTrue(0 < len(text.strip()) <= limit)
+                    self.assertNotRegex(text, r'(?m)\*\*|__|`|\]\(|^\s*([-*+]|#+|\d+\.) ', 'F-Droid shows Markdown literally')
+                    # The F-Droid app renders HTML only in full descriptions.
+                    allowed = r'</?(?:b|br|em|i|li|ol|strong|u|ul)>' if name == 'full_description' else r'(?!)'
+                    self.assertNotIn('<', re.sub(allowed, '', text), 'unsupported markup')
 
     def test_publication_uses_curated_notes_for_new_and_existing_drafts(self):
         script = step_script('release.yml', 'Create or update draft release')

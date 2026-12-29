@@ -437,6 +437,7 @@ internal class AndroidVideoModeController(
                     if (playbackSong.id != sourceSong.id) {
                         playbackSong =
                             playbackSong.copy(
+                                queuePlaylist = sourceSong.queuePlaylist,
                                 originalQueueItemId = sourceSong.originalQueueItemId ?: sourceSong.id,
                                 playlistOccurrenceId = sourceSong.playlistOccurrenceIdentity(),
                             )
@@ -500,6 +501,7 @@ internal class AndroidVideoModeController(
                         handedOffMetadataDeferred = true
                         playbackSong =
                             resolvedMetadata.copy(
+                                queuePlaylist = sourceSong.queuePlaylist,
                                 originalQueueItemId = sourceSong.originalQueueItemId ?: sourceSong.id,
                                 playlistOccurrenceId = sourceSong.playlistOccurrenceIdentity(),
                             )
@@ -639,6 +641,7 @@ internal class AndroidVideoModeController(
                                         expectedPlaybackInstanceId = committedInstanceId,
                                         song =
                                             resolved.copy(
+                                                queuePlaylist = sourceSong.queuePlaylist,
                                                 originalQueueItemId = committedOriginId,
                                                 playlistOccurrenceId = committedOccurrenceId,
                                             ),

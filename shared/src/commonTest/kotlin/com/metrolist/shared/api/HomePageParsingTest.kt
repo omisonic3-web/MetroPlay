@@ -259,6 +259,39 @@ class HomePageParsingTest {
         }
 
     @Test
+    fun onlyAccountMenuRejectionEndsTheSession() =
+        runBlocking {
+            for ((menuStatus, menuBody, kept) in listOf(
+                Triple(HttpStatusCode.OK, "{}", true),
+                Triple(HttpStatusCode.OK, SIGNED_OUT_HOME_RESPONSE, false),
+                Triple(HttpStatusCode.Forbidden, "<html>Access denied</html>", true),
+                Triple(HttpStatusCode.Forbidden, """{"error":{"code":403,"status":"PERMISSION_DENIED"}}""", true),
+                Triple(HttpStatusCode.Unauthorized, "{}", false),
+            )) {
+                val client =
+                    HttpClient(
+                        MockEngine { request ->
+                            if (request.url.encodedPath.endsWith("account_menu")) {
+                                val menuType = if (menuBody.startsWith("<")) "text/html; charset=utf-8" else "application/json"
+                                respond(menuBody, menuStatus, headersOf(HttpHeaders.ContentType, menuType))
+                            } else {
+                                respond("{}", HttpStatusCode.Unauthorized, headersOf(HttpHeaders.ContentType, "application/json"))
+                            }
+                        },
+                    ) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
+                val innerTube =
+                    InnerTube(client, retryDelay = {}).apply { replaceSession("SAPISID=session", "visitor", "sync", "0", true) }
+                try {
+                    assertTrue(YouTubeRepository(innerTube).getAccountsList(publishExpiredSessionNotice = false).isEmpty())
+                    assertEquals(kept, innerTube.hasSapCookieAuth(), "account menu $menuStatus $menuBody")
+                } finally {
+                    innerTube.close()
+                    client.close()
+                }
+            }
+        }
+
+    @Test
     fun intentionallyAnonymousHomeStillAcceptsSignedOutResponses() =
         runBlocking {
             val client =
@@ -317,6 +350,41 @@ class HomePageParsingTest {
 
             assertEquals(listOf("MPREb_album21"), page.items.map { it.id })
             assertEquals("grid-page-2", page.continuation)
+        }
+
+    @Test
+    fun discographyGridContinuationReusesTheFirstPageVisitor() =
+        runBlocking {
+            val engine =
+                MockEngine { request ->
+                    val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                    respond(
+                        if ("continuation" in body) GRID_CONTINUATION_RESPONSE else DISCOGRAPHY_GRID_RESPONSE,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+            val client = HttpClient(engine) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
+            try {
+                // Region overrides omit the session visitor, and YouTube rejects the grid token for any other visitor.
+                val repository = YouTubeRepository(InnerTube(client, retryDelay = {}).apply { regionOverrideActive = true })
+                val page = repository.getBrowsePageData("MPADUC_artist", "albums", loadAllPages = false)
+                val grid = page.sections.single()
+                assertEquals(listOf("MPREb_album1"), grid.items.map { it.id })
+                assertEquals("grid-page-1", grid.continuation)
+
+                val next = repository.getBrowseShelfContinuation(grid.continuation!!, setLogin = false, visitorData = page.visitorData)
+
+                assertEquals(listOf("MPREb_album21"), next.items.map { it.id })
+                val continuationContext =
+                    Json
+                        .parseToJsonElement((engine.requestHistory.last().body as TextContent).text)
+                        .jsonObject["context"]!!
+                        .jsonObject["client"]!!
+                        .jsonObject
+                assertEquals("page-visitor", continuationContext["visitorData"]?.jsonPrimitive?.content)
+            } finally {
+                client.close()
+            }
         }
 
     @Test
@@ -385,6 +453,35 @@ class HomePageParsingTest {
                 val result = repository.getCompleteLibraryItemsResult()
                 assertTrue(result.complete)
                 assertEquals(setOf("VLPL_user"), result.unresolvedPlaylistEditabilityIds)
+                assertTrue(result.items.any { it.id == "VLPL_user" })
+            } finally {
+                client.close()
+            }
+        }
+
+    @Test
+    fun unavailableEditabilityProbePreservesListedPlaylist() =
+        runBlocking {
+            val engine =
+                MockEngine { request ->
+                    val browseId =
+                        Json
+                            .parseToJsonElement((request.body as TextContent).text)
+                            .jsonObject["browseId"]
+                            ?.jsonPrimitive
+                            ?.content
+                    respond(
+                        PLAYLIST_LIBRARY_RESPONSE,
+                        if (browseId == "VLPL_user") HttpStatusCode.NotFound else HttpStatusCode.OK,
+                        headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                }
+            val client = HttpClient(engine) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
+            try {
+                val repository = YouTubeRepository(InnerTube(client, retryDelay = {}).apply { cookie = "SAPISID=session" })
+                val result = repository.getUserPlaylistsResult()
+                assertTrue(result.complete)
+                assertTrue("VLPL_user" in result.unresolvedPlaylistEditabilityIds)
                 assertTrue(result.items.any { it.id == "VLPL_user" })
             } finally {
                 client.close()
@@ -962,6 +1059,22 @@ class HomePageParsingTest {
                   "continuationCommand": {"token": "grid-page-2"}
                 }}}
               ]}}
+            }
+            """
+
+        const val DISCOGRAPHY_GRID_RESPONSE =
+            """
+            {
+              "responseContext": {"visitorData": "page-visitor"},
+              "contents": {"singleColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content": {
+                "sectionListRenderer": {"contents": [{"gridRenderer": {
+                  "items": [{"musicTwoRowItemRenderer": {
+                    "title": {"runs": [{"text": "Album 1"}]},
+                    "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_album1"}}
+                  }}],
+                  "continuations": [{"nextContinuationData": {"continuation": "grid-page-1"}}]
+                }}]}
+              }}}]}}
             }
             """
 

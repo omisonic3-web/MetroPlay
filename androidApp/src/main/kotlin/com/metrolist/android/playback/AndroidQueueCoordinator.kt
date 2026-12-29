@@ -14,6 +14,7 @@ import com.metrolist.shared.cast.forQueueEntry
 import com.metrolist.shared.deviceconnect.DcPlaybackAction
 import com.metrolist.shared.deviceconnect.DcPlaybackCommand
 import com.metrolist.shared.deviceconnect.DcRepeatMode
+import com.metrolist.shared.model.QueuePlaylist
 import com.metrolist.shared.model.RadioQueueChip
 import com.metrolist.shared.model.RadioQueuePage
 import com.metrolist.shared.model.RadioRecommendationHistory
@@ -27,6 +28,8 @@ import com.metrolist.shared.playback.MusicQueueSnapshot
 import com.metrolist.shared.playback.PlaybackSeekSource
 import com.metrolist.shared.playback.QUEUE_SOURCE_AUTO_MIX
 import com.metrolist.shared.playback.QUEUE_SOURCE_RECOMMENDED
+import com.metrolist.shared.playback.enqueueSongs
+import com.metrolist.shared.playback.fromPlaylist
 import com.metrolist.shared.playback.isAutoMixQueueSource
 import com.metrolist.shared.playback.isRecommendationGeneratedQueueSource
 import com.metrolist.shared.playback.isRecommendedQueueSource
@@ -98,9 +101,8 @@ internal class AndroidQueueCoordinator(
     private var radioQueueParams: String? = null
     private var isRadioQueue = false
 
-    @Volatile
-    private var isExplicitRadioQueue = false
-    val explicitRadioQueue: Boolean get() = isExplicitRadioQueue
+    private val explicitRadioQueueState = MutableStateFlow(false)
+    val explicitRadioQueue: StateFlow<Boolean> = explicitRadioQueueState.asStateFlow()
     private val queuedSongIds = linkedSetOf<String>()
     private val recommendationHistory = RadioRecommendationHistory()
     private val queueSessionLock = Any()
@@ -114,6 +116,13 @@ internal class AndroidQueueCoordinator(
 
     @Volatile private var pendingRadioBootstrapSeedId: String? = null
     private var autoLoadMoreJob: Job? = null
+
+    /** The playlist this queue started from when it was played in the playlist's own order; see [isMixingTransition]. */
+    var mixingOrigin: String?
+        get() = player.mixingOrigin
+        private set(value) {
+            player.mixingOrigin = value
+        }
     private val _playlistPage = MutableStateFlow<PlaylistPage?>(null)
     val playlistPageState = _playlistPage.asStateFlow()
     var playlistPage: PlaylistPage?
@@ -122,6 +131,7 @@ internal class AndroidQueueCoordinator(
             _playlistPage.value = value
         }
     private var playlistPageJob: Job? = null
+    private var continuationPlaylist: QueuePlaylist? = null
     private var playlistSkipJob: Job? = null
     private var playlistSkipEntryKey: Long? = null
     private var lastAutoLoadedSongId: String? = null
@@ -212,7 +222,7 @@ internal class AndroidQueueCoordinator(
                     recommendationSeedSongId?.let { seed ->
                         pendingRadioBootstrapSeedId = seed
                         isRadioQueue = true
-                        isExplicitRadioQueue = true
+                        explicitRadioQueueState.value = true
                         isFiniteQueue = false
                         _repeatMode.value = Player.REPEAT_MODE_OFF
                     }
@@ -259,7 +269,7 @@ internal class AndroidQueueCoordinator(
             radioQueueSeedSongId = recommendationSeedSongId,
             radioQueueFinite = !radioSeedPending && isFiniteQueue,
             radioQueue = isRadioQueue || radioSeedPending,
-            explicitRadioQueue = isExplicitRadioQueue || radioSeedPending,
+            explicitRadioQueue = explicitRadioQueueState.value || radioSeedPending,
             radioQueueBootstrapPending = pendingRadioBootstrapSeedId != null || radioSeedPending,
             queueSessionId = queueSessionId.takeIf { isRadioQueue || radioSeedPending },
             radioQueueChips =
@@ -275,6 +285,7 @@ internal class AndroidQueueCoordinator(
             radioQueueParams = radioQueueParams,
             radioQueueExplicitFeed = radioQueueExplicitFeed,
             recommendationLocked = recommendationsLocked,
+            mixingOrigin = mixingOrigin?.takeUnless { persistedQueue.isShuffled },
         )
     }
 
@@ -299,10 +310,12 @@ internal class AndroidQueueCoordinator(
                 finite = state.radioQueueFinite ?: !restoredMix,
                 sessionId = state.queueSessionId,
             )
+            // Restoring without remembered shuffle can retain a shuffled prefix in the new order.
+            mixingOrigin = state.mixingOrigin?.takeUnless { state.queueSnapshot?.isShuffled ?: state.shuffleModeEnabled }
             val restoredPosition = state.currentPosition
             recommendationLockedSessionId = queueSessionId.takeIf { state.recommendationLocked }
             isRadioQueue = state.radioQueue || restoredMix
-            isExplicitRadioQueue = state.explicitRadioQueue ?: false
+            explicitRadioQueueState.value = state.explicitRadioQueue ?: false
             if (
                 state.radioQueueBootstrapPending &&
                 recommendationSeedSongId != null &&
@@ -370,6 +383,8 @@ internal class AndroidQueueCoordinator(
         playlistPageJob?.cancel()
         playlistPageJob = null
         playlistPage = null
+        mixingOrigin = null
+        continuationPlaylist = null
         autoLoadMoreJob?.cancel()
         autoLoadMoreJob = null
         lastAutoLoadedSongId = null
@@ -379,11 +394,12 @@ internal class AndroidQueueCoordinator(
         queueSessionId = sessionId ?: (queueSessionId + 1)
         recommendationRequestGeneration++
         recommendationSeedSongId = seedSongId
+        // Discord shows a radio queue's title, so clear the flag before another queue's title replaces it.
+        explicitRadioQueueState.value = false
         queueTitleState.value = queueTitle
         queueChipsState.value = emptyList()
         isFiniteQueue = finite
         isRadioQueue = false
-        isExplicitRadioQueue = false
         radioQueueContinuation = null
         pendingRadioExtension = null
         radioQueueExplicitFeed = false
@@ -397,7 +413,7 @@ internal class AndroidQueueCoordinator(
     fun setExplicitRadioQueue(explicitRadio: Boolean) {
         synchronized(queueSessionLock) {
             isRadioQueue = explicitRadio
-            isExplicitRadioQueue = explicitRadio
+            explicitRadioQueueState.value = explicitRadio
         }
     }
 
@@ -435,8 +451,9 @@ internal class AndroidQueueCoordinator(
         synchronized(queueSessionLock) {
             resetQueueSession(seed.id, queueTitle, finite)
             isRadioQueue = radioQueue
-            isExplicitRadioQueue = radioQueue
+            explicitRadioQueueState.value = radioQueue
             this.playlistPage = playlistPage
+            continuationPlaylist = seed.queuePlaylist
             queuedSongIds.addAll(songs.map(SongItem::id))
             replacement()
         }
@@ -456,9 +473,11 @@ internal class AndroidQueueCoordinator(
         startPlaying: Boolean = true,
         startVideo: Boolean = false,
         radioQueue: Boolean = false,
+        castAutoplay: Boolean? = null,
+        mixingOrigin: String? = null,
     ) {
         val (playableSongs, adjustedStartIndex) =
-            filteredQueueSelection(songs, startIndex, BlockedContent.snapshot()::isBlocked) ?: return
+            filteredQueueSelection(songs, startIndex, queueBlockFilter()) ?: return
         val shuffleEnabled =
             newQueueShuffleEnabled(
                 requestedShuffle = shuffleModeEnabled,
@@ -475,7 +494,7 @@ internal class AndroidQueueCoordinator(
                     finite = finite ?: true,
                     explicitRadioQueue = radioQueue,
                     enabled = shuffleEnabled,
-                    preserveHistory = shuffleModeEnabled != true,
+                    preserveHistory = false,
                     positionMs = startPositionMs,
                 ),
             )
@@ -484,6 +503,7 @@ internal class AndroidQueueCoordinator(
         }
         replaceQueueSession(playableSongs, adjustedStartIndex, queueTitle, finite ?: true, playlistPage, radioQueue) {
             if (startVideo && !fromRemote) onVideoSelected(playableSongs[adjustedStartIndex])
+            this.mixingOrigin = mixingOrigin
             player.setQueue(
                 songs = playableSongs,
                 startIndex = adjustedStartIndex,
@@ -491,8 +511,9 @@ internal class AndroidQueueCoordinator(
                 preparePlayback = true,
                 startPositionMs = startPositionMs,
                 recommendationsSongsOnly = songsOnly,
+                castAutoplay = castAutoplay,
             )
-            if (shuffleEnabled) player.toggleShuffle(preserveHistory = shuffleModeEnabled != true)
+            if (shuffleEnabled) player.toggleShuffle(preserveHistory = false)
             _shuffleModeEnabled.value = player.isShuffleEnabled
         }
     }
@@ -504,7 +525,7 @@ internal class AndroidQueueCoordinator(
         prepare: suspend (SongItem, () -> Boolean) -> Boolean,
     ): Boolean {
         val (playableSongs, adjustedStartIndex) =
-            filteredQueueSelection(songs, startIndex, BlockedContent.snapshot()::isBlocked) ?: return false
+            filteredQueueSelection(songs, startIndex, queueBlockFilter()) ?: return false
         val generation = ++remoteLoadGeneration
         val sessionId = queueSessionId
         val context = currentCoroutineContext()
@@ -524,7 +545,7 @@ internal class AndroidQueueCoordinator(
             val preparedQueue =
                 MusicQueue().apply {
                     setQueue(preparedSongs, adjustedStartIndex)
-                    if (shuffleEnabled) toggleShuffle(legacyShuffle = Settings.shared.useLegacyShuffle)
+                    if (shuffleEnabled) toggleShuffle(preserveHistory = false, legacyShuffle = Settings.shared.useLegacyShuffle)
                 }
             replaceQueueSession(preparedSongs, adjustedStartIndex, title, finite = true) {
                 player.restoreQueue(preparedQueue.snapshot())
@@ -582,8 +603,8 @@ internal class AndroidQueueCoordinator(
                             return@launch
                         }
                         playlistPage = next
-                        val additions = BlockedContent.filterPlayableSongs(next.songs.drop(previous.songs.size))
-                        appendPlaylistSongs(additions)
+                        val additions = playableQueueSongs(next.songs.drop(previous.songs.size))
+                        appendPlaylistSongs(additions.fromPlaylist(continuationPlaylist))
                     } while (playlistPage?.hasMore == true &&
                         // Shuffle can only mix songs that are already loaded, so it loads the whole playlist.
                         (player.isShuffleEnabled || shouldLoadPlaylistPage(player.currentMediaItemIndex.value, player.songQueue.value.size))
@@ -601,7 +622,7 @@ internal class AndroidQueueCoordinator(
         startPlaying: Boolean,
         remoteRepeatMode: DcRepeatMode? = null,
     ) {
-        if (seed.isUnavailable || BlockedContent.isBlocked(seed)) return
+        if (seed.isUnavailable || BlockedContent.isBlocked(seed) || SoundProof.matches(seed)) return
         val title = context.getString(R.string.song_mix_title, seed.title)
         val current = player.currentSong.value?.takeIf { it.id == seed.id }
         val remote =
@@ -694,9 +715,9 @@ internal class AndroidQueueCoordinator(
 
     fun bootstrapRecommendations(
         seedSongId: String,
-        allowRepeatMode: Boolean = isExplicitRadioQueue,
+        allowRepeatMode: Boolean = explicitRadioQueueState.value,
     ) {
-        if (isExplicitRadioQueue) pendingRadioBootstrapSeedId = seedSongId
+        if (explicitRadioQueueState.value) pendingRadioBootstrapSeedId = seedSongId
         if (!PlaybackNetworkStateStore.current.connected) return
         if (!canBootstrapRecommendations()) return
         if (AndroidDeviceConnect.manager.remote.isFollowing || AndroidListenTogetherManager.isGuestPlaybackLocked) return
@@ -754,7 +775,7 @@ internal class AndroidQueueCoordinator(
                             Timber.tag(TAG).e("Failed to load Mix recommendations type=%s", e::class.simpleName)
                         }
 
-                        if (!isExplicitRadioQueue || pendingRadioBootstrapSeedId != seedSongId) return@launch
+                        if (!explicitRadioQueueState.value || pendingRadioBootstrapSeedId != seedSongId) return@launch
                         if (attempt == MAX_RADIO_BOOTSTRAP_ATTEMPTS - 1) return@launch
 
                         if (!PlaybackNetworkStateStore.current.connected ||
@@ -807,7 +828,7 @@ internal class AndroidQueueCoordinator(
                             !replaceGeneratedSongs || index == currentIndex || !song.queueSourceTitle.isRecommendationGeneratedQueueSource()
                         }.mapTo(mutableSetOf(), SongItem::id)
                 songs.filter { song ->
-                    song.id !in retainedIds && !isSongBlocked(song.id) &&
+                    song.id !in retainedIds && !isSongBlocked(song) &&
                         (!player.queueSnapshots.value.recommendationsSongsOnly || (!song.isVideoSong && !song.isPodcast))
                 }
             },
@@ -856,7 +877,7 @@ internal class AndroidQueueCoordinator(
                         selectedChipId = chip.id,
                         playlistId = chip.playlistId,
                         params = chip.params,
-                        allowRepeatMode = isExplicitRadioQueue,
+                        allowRepeatMode = explicitRadioQueueState.value,
                     )
                 } catch (e: CancellationException) {
                     throw e
@@ -917,7 +938,7 @@ internal class AndroidQueueCoordinator(
                 songs = page.songs,
                 queuedSongIds = retainedIds,
                 generatedQueueSourceTitle = generatedQueueSourceTitle,
-                isBlocked = { song -> isSongBlocked(song.id) },
+                isBlocked = ::isSongBlocked,
                 songsOnly = player.queueSnapshots.value.recommendationsSongsOnly,
             )
         val additions = if (limit != null && limit > 0) rawAdditions.take(limit) else rawAdditions
@@ -931,7 +952,13 @@ internal class AndroidQueueCoordinator(
                 MusicQueue().apply {
                     restore(current)
                     generatedIndices.asReversed().forEach(::removeQueueItem)
-                    enqueueSongs(this, additions, playNext = false, Settings.shared.preventDuplicateTracksInQueue)
+                    enqueueSongs(
+                        this,
+                        additions,
+                        playNext = false,
+                        preventDuplicates = Settings.shared.preventDuplicateTracksInQueue,
+                        beforeUpcoming = Settings.shared.addToQueueBeforeUpcoming,
+                    )
                 }
             if (!acceptCandidate(candidate.snapshot()) || !isCurrent() || player.queueSnapshots.value != current) return false
         }
@@ -962,6 +989,42 @@ internal class AndroidQueueCoordinator(
         return additions.isNotEmpty()
     }
 
+    fun observeSoundProof(onQueueCleared: () -> Unit) {
+        scope.launch {
+            combine(
+                SoundProof.artists,
+                player.songQueue,
+                AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
+                AndroidDeviceConnect.manager.remote.state
+                    .map { it.sessionId != null }
+                    .distinctUntilChanged(),
+            ) { artists, songs, guest, remote ->
+                if (artists.isEmpty() || guest || remote) emptyList() else songs
+            }.collectLatest { songs ->
+                if (songs.isEmpty()) return@collectLatest
+                val artists = SoundProof.artists.value
+                val removed =
+                    withContext(Dispatchers.Default) {
+                        songs.indices.filterTo(mutableSetOf()) { SoundProof.matches(songs[it], artists) }
+                    }
+                if (removed.isEmpty() || songs !== player.songQueue.value || artists !== SoundProof.artists.value ||
+                    AndroidListenTogetherManager.isGuestPlaybackLocked || AndroidDeviceConnect.manager.remote.isActive
+                ) {
+                    return@collectLatest
+                }
+                val current = player.currentMediaItemIndex.value
+                // A refresh can flag a track that is already queued for a gapless handoff or crossfade.
+                if (current in removed || current + 1 in removed) {
+                    transitions.cancelAndroidCrossfade()
+                    transitions.cancelNextTrackPreload()
+                }
+                if (current in removed && (current + 1..songs.lastIndex).all { it in removed }) player.pause()
+                player.removeQueueItems(removed)
+                if (player.songQueue.value.isEmpty()) onQueueCleared() else onSave()
+            }
+        }
+    }
+
     fun observeAutoLoadMore() {
         scope.launch {
             val followingFlow =
@@ -981,14 +1044,14 @@ internal class AndroidQueueCoordinator(
                     autoLoadMoreJob?.cancel()
                     // Repeat All removes generated tracks; allow the same song to refill once repeat is off.
                     lastAutoLoadedSongId = null
-                    transitions.cancelNextTrackPreload()
-                    if (!isExplicitRadioQueue) {
+                    if (!transitions.hasStartedMix) transitions.cancelNextTrackPreload()
+                    if (!explicitRadioQueueState.value) {
                         recommendationBootstrapJob?.cancel()
                     }
                     generatedQueueIndicesToRemoveForRepeat(
                         player.songQueue.value,
                         player.currentMediaItemIndex.value,
-                        preserveAutoMix = isExplicitRadioQueue,
+                        preserveAutoMix = explicitRadioQueueState.value,
                     ).asReversed()
                         .forEach(player::removeQueueItem)
                     queuedSongIds.clear()
@@ -1208,7 +1271,7 @@ internal class AndroidQueueCoordinator(
                 songs = page.songs,
                 queuedSongIds = retainedIds,
                 generatedQueueSourceTitle = QUEUE_SOURCE_RECOMMENDED,
-                isBlocked = { song -> isSongBlocked(song.id) },
+                isBlocked = ::isSongBlocked,
                 songsOnly = player.queueSnapshots.value.recommendationsSongsOnly,
             )
 
@@ -1240,7 +1303,7 @@ internal class AndroidQueueCoordinator(
     }
 
     fun tryStartPreloadedNextAtEof(completedPlaybackInstanceId: Long): Boolean {
-        if (transitions.isCrossfading || AndroidDeviceConnect.manager.remote.isActive ||
+        if (transitions.isCrossfading || AndroidDeviceConnect.manager.remote.isFollowing ||
             AndroidListenTogetherManager.isGuestPlaybackLocked
         ) {
             return false
@@ -1261,8 +1324,13 @@ internal class AndroidQueueCoordinator(
     suspend fun advanceQueueAfterCurrent(completedPlaybackInstanceId: Long? = null) {
         if (transitions.consumeCrossfadeCompletion(completedPlaybackInstanceId) || transitions.isCrossfading) return
         if (completedPlaybackInstanceId != null && completedPlaybackInstanceId != player.currentPlaybackInstanceId) return
-        if (AndroidDeviceConnect.manager.remote.isActive) {
-            AndroidDeviceConnect.manager.remote.playbackEnded()
+        val remote = AndroidDeviceConnect.manager.remote
+        if (remote.isActive) {
+            // The session publishes a target's own track change, so a prepared track needs no reload through it.
+            val consumed =
+                !remote.isFollowing && completedPlaybackInstanceId != null &&
+                    transitions.consumePreloadedNext(completedPlaybackInstanceId)
+            if (!consumed) remote.playbackEnded()
             return
         }
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
@@ -1381,7 +1449,8 @@ internal class AndroidQueueCoordinator(
         return false
     }
 
-    private fun isSongBlocked(id: String): Boolean = BlockedContent.isSongBlocked(id)
+    // Only radio candidates pass through here, so feed filtering applies.
+    private fun isSongBlocked(song: SongItem): Boolean = BlockedContent.isHiddenFromFeeds(song) || SoundProof.matches(song)
 
     suspend fun <T> withQueueLoading(
         isPlaybackLoading: Boolean = false,

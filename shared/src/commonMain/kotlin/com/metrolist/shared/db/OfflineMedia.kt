@@ -1,6 +1,8 @@
 package com.metrolist.shared.db
 
+import com.metrolist.shared.db.daos.DatabaseDao
 import com.metrolist.shared.db.daos.matchesNormalizedQuery
+import com.metrolist.shared.db.entities.ArtistEntity
 import com.metrolist.shared.db.entities.PlaylistEntity
 import com.metrolist.shared.db.entities.Song
 import com.metrolist.shared.db.entities.toSongItem
@@ -21,13 +23,31 @@ import org.jetbrains.compose.resources.getString
 internal fun Song.isAvailableOffline(availableSongIds: Set<String>?): Boolean =
     song.isLocal || if (availableSongIds != null) id in availableSongIds else song.isDownloaded || song.isCached
 
+private suspend fun DatabaseDao.unlinkedArtistSongs(nameKey: String): List<Song> =
+    unlinkedArtists()
+        .filter { artistNameKey(it.name) == nameKey }
+        .map { it.id }
+        .chunked(999)
+        .flatMap { songsByArtistIds(it) }
+
+/** The stored songs of an artist. Artists without a channel have no other page, so theirs lists songs that need a connection too. */
 suspend fun MusicDatabase.loadOfflineArtist(
     artistId: String,
     availableSongIds: Set<String>? = null,
 ): ArtistPageResult? {
     val dao = dao()
     val artist = dao.getArtistById(artistId) ?: return null
-    val songs = dao.storedArtistSongs(artistId).first().filter { it.isAvailableOffline(availableSongIds) }
+    val name = artistNameKey(artist.name)
+    val isUnlinked = ArtistEntity.isUnlinkedId(artistId)
+    // The library adds credits without a channel to the only linked artist with their name, so its page needs them too.
+    val includesUnlinked =
+        isUnlinked ||
+            dao.librarySongArtists().none {
+                it.artist.id != artistId && !ArtistEntity.isUnlinkedId(it.artist.id) && artistNameKey(it.artist.name) == name
+            }
+    val linkedSongs = if (isUnlinked) emptyList() else dao.storedArtistSongs(artistId).first()
+    val unlinkedSongs = if (includesUnlinked) dao.unlinkedArtistSongs(name) else emptyList()
+    val songs = (linkedSongs + unlinkedSongs).distinctBy { it.id }.filter { isUnlinked || it.isAvailableOffline(availableSongIds) }
     if (songs.isEmpty()) return null
     val albums =
         songs
@@ -55,37 +75,26 @@ suspend fun MusicDatabase.loadOfflineArtist(
     )
 }
 
+/** The stored songs that play offline. [fallBackToAllSongs] returns every stored song when none of them does. */
 suspend fun MusicDatabase.loadOfflinePlaylist(
     playlistId: String,
     availableSongIds: Set<String>? = null,
+    fallBackToAllSongs: Boolean = false,
 ): Map<String, List<YTItem>>? {
     refreshHistoryPlaylist(playlistId)
     val dao = dao()
     val playlist = dao.findPlaylistEntity(playlistId) ?: dao.findPlaylistEntity(playlistId.removePrefix("VL")) ?: return null
+    val storedSongs = dao.playlistSongs(playlist.id).first().map { it.song }
     val songs =
-        dao
-            .playlistSongs(playlist.id)
-            .first()
-            .map { it.song }
+        storedSongs
             .filter { it.isAvailableOffline(availableSongIds) }
+            .ifEmpty { if (fallBackToAllSongs) storedSongs else emptyList() }
     if (songs.isEmpty()) return null
     return mapOf(
         "header" to listOf(playlist.toOfflinePlaylistHeader(playlistId)),
         getString(Res.string.songs) to songs.map { it.toSongItem() },
     )
 }
-
-private suspend fun MusicDatabase.loadOfflinePlaylistHeader(
-    playlistId: String,
-    availableSongIds: Set<String>?,
-): PlaylistItem? =
-    withContext(Dispatchers.Default) {
-        val dao = dao()
-        val playlist =
-            dao.findPlaylistEntity(playlistId) ?: dao.findPlaylistEntity(playlistId.removePrefix("VL")) ?: return@withContext null
-        if (dao.playlistSongs(playlist.id).first().none { it.song.isAvailableOffline(availableSongIds) }) return@withContext null
-        playlist.toOfflinePlaylistHeader(playlistId)
-    }
 
 private fun PlaylistEntity.toOfflinePlaylistHeader(playlistId: String): PlaylistItem =
     PlaylistItem(
@@ -138,7 +147,9 @@ suspend fun MusicDatabase.searchOfflineMedia(
                 .allPlaylists()
                 .first()
                 .filter { it.name.containsNormalized(normalized) }
-                .mapNotNull { loadOfflinePlaylistHeader(it.id, availableSongIds) }
+                .filter { playlist ->
+                    dao.playlistSongs(playlist.id).first().any { it.song.isAvailableOffline(availableSongIds) }
+                }.map { it.toOfflinePlaylistHeader(it.browseId ?: it.id) }
         songs.map { it.toSongItem() } + albums + artists + playlists
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import com.metrolist.shared.generated.resources.*
 import com.metrolist.shared.settings.AiSlopBlocklist
 import com.metrolist.shared.settings.BlockedContent
+import com.metrolist.shared.settings.OfflineMode
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.SongShareLink
 import com.metrolist.shared.settings.updateDefaultOpenTab
@@ -37,22 +38,27 @@ internal fun SettingsUiRegistryBuilder.registerContentSettings(host: SharedSetti
     val settings = Settings.shared
     val scope = rememberCoroutineScope()
     val blocklistDescription = stringResource(Res.string.block_ai_slop_artists_desc)
-    val blocklistLink =
-        buildAnnotatedString {
-            append(blocklistDescription)
-            val sourceName = AiSlopBlocklist.CONTRIBUTION_URL.substringAfterLast('/')
-            val sourceIndex = blocklistDescription.indexOf(sourceName)
-            val start = if (sourceIndex >= 0) sourceIndex else length.also { append(" ") } + 1
-            if (sourceIndex < 0) append(AiSlopBlocklist.CONTRIBUTION_URL)
-            addLink(
-                LinkAnnotation.Url(
-                    AiSlopBlocklist.CONTRIBUTION_URL,
-                    TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)),
-                ),
-                start,
-                if (sourceIndex >= 0) start + sourceName.length else length,
-            )
-        }
+    val linkColor = MaterialTheme.colorScheme.primary
+
+    fun sourceLink(
+        description: String,
+        url: String,
+        sourceName: String = url.substringAfterLast('/'),
+    ) = buildAnnotatedString {
+        append(description)
+        val sourceIndex = description.indexOf(sourceName)
+        val start = if (sourceIndex >= 0) sourceIndex else length.also { append(" ") } + 1
+        if (sourceIndex < 0) append(url)
+        addLink(
+            LinkAnnotation.Url(
+                url,
+                TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)),
+            ),
+            start,
+            if (sourceIndex >= 0) start + sourceName.length else length,
+        )
+    }
+    val soundProofDescription = stringResource(Res.string.skip_soundproof_artists_desc)
     page(
         id = SettingsPageId.CONTENT,
         title = stringResource(Res.string.settings_content_title),
@@ -108,6 +114,39 @@ internal fun SettingsUiRegistryBuilder.registerContentSettings(host: SharedSetti
                 }
             }
         }
+        group("network", stringResource(Res.string.settings_network)) {
+            // Desktop networks are never reported as mobile data, so only blocking everything applies there.
+            if (host.platform == SettingsPlatform.DESKTOP) {
+                switch(
+                    id = "offlineMode",
+                    title = stringResource(Res.string.offline_mode),
+                    description = stringResource(Res.string.offline_mode_no_internet_desc),
+                    checked = settings.offlineMode == OfflineMode.NO_INTERNET,
+                ) { settings.offlineMode = if (it) OfflineMode.NO_INTERNET else OfflineMode.OFF }
+            } else {
+                val offlineModeChoices =
+                    listOf(
+                        SettingsChoice(OfflineMode.OFF.name, stringResource(Res.string.offline_mode_off)),
+                        SettingsChoice(OfflineMode.WIFI_ONLY.name, stringResource(Res.string.offline_mode_wifi_only)),
+                        SettingsChoice(OfflineMode.NO_INTERNET.name, stringResource(Res.string.offline_mode_no_internet)),
+                    )
+                choice(
+                    id = "offlineMode",
+                    title = stringResource(Res.string.offline_mode),
+                    description =
+                        stringResource(
+                            when (settings.offlineMode) {
+                                OfflineMode.OFF -> Res.string.offline_mode_desc
+                                OfflineMode.WIFI_ONLY -> Res.string.offline_mode_wifi_only_desc
+                                OfflineMode.NO_INTERNET -> Res.string.offline_mode_no_internet_desc
+                            },
+                        ),
+                    valueLabel = offlineModeChoices.first { it.id == settings.offlineMode.name }.label,
+                    choices = offlineModeChoices,
+                    selectedChoiceId = settings.offlineMode.name,
+                ) { settings.offlineMode = OfflineMode.valueOf(it) }
+            }
+        }
         group("filtering", stringResource(Res.string.content_filters_filtering)) {
             switch(
                 id = "hideExplicit",
@@ -137,13 +176,27 @@ internal fun SettingsUiRegistryBuilder.registerContentSettings(host: SharedSetti
                 id = "blockAiArtists",
                 title = stringResource(Res.string.block_ai_slop_artists),
                 description = blocklistDescription,
-                annotatedDescription = blocklistLink,
+                annotatedDescription = sourceLink(blocklistDescription, AiSlopBlocklist.CONTRIBUTION_URL),
                 checked = settings.blockAiSlopArtists,
             ) {
                 settings.blockAiSlopArtists = it
                 BlockedContent.contentFiltersChanged()
                 if (it) scope.launch { BlockedContent.refreshAiSlopBlocklist(force = true) }
                 host.onSettingChanged(SettingsChangeEffect.CONTENT, null)
+            }
+            if (host.platform == SettingsPlatform.ANDROID) {
+                switch(
+                    id = "skipSoundProofArtists",
+                    title = stringResource(Res.string.skip_soundproof_artists),
+                    description = soundProofDescription,
+                    annotatedDescription =
+                        sourceLink(
+                            soundProofDescription,
+                            "https://github.com/NuclearBlox/SoundProof-Dumps",
+                            "SoundProof",
+                        ),
+                    checked = settings.skipSoundProofArtists,
+                ) { settings.skipSoundProofArtists = it }
             }
             switch(
                 id = "hideVideoSongs",
@@ -215,6 +268,14 @@ internal fun SettingsUiRegistryBuilder.registerContentSettings(host: SharedSetti
                 checked = settings.hidePlaylistRecommendations,
             ) {
                 settings.hidePlaylistRecommendations = it
+            }
+            switch(
+                id = "hideHomeGenreChips",
+                title = stringResource(Res.string.hide_home_genre_chips),
+                description = stringResource(Res.string.hide_home_genre_chips_desc),
+                checked = settings.hideHomeGenreChips,
+            ) {
+                settings.hideHomeGenreChips = it
             }
         }
         val artistIconSourceChoices = host.hostChoices[SettingsHostChoice.ARTIST_ICON_SOURCE].orEmpty()
@@ -299,20 +360,24 @@ internal fun SettingsUiRegistryBuilder.registerContentSettings(host: SharedSetti
                 settings.showCachedPlaylist = it
             }
         }
-        if (host.homeSections.isNotEmpty()) {
-            group(
-                id = "homeSections",
-                title = stringResource(Res.string.settings_home_sections),
-                description = stringResource(Res.string.settings_home_sections_description),
-            ) {
-                host.homeSections.forEach { section ->
-                    switch(
-                        id = "homeSection:${section.id}",
-                        title = section.title,
-                        description = section.description,
-                        checked = section.visible,
-                    ) { visible -> host.onHomeSectionVisibilityChanged(section.preferenceKey, visible) }
-                }
+        group(
+            id = "homeSections",
+            title = stringResource(Res.string.settings_home_sections),
+            description = stringResource(Res.string.settings_home_sections_description),
+        ) {
+            switch(
+                id = "showOnlySelectedHomeSections",
+                title = stringResource(Res.string.settings_home_sections_selected_only),
+                description = stringResource(Res.string.settings_home_sections_selected_only_description),
+                checked = settings.showOnlySelectedHomeSections,
+            ) { settings.showOnlySelectedHomeSections = it }
+            host.homeSections.forEach { section ->
+                switch(
+                    id = "homeSection:${section.id}",
+                    title = section.title,
+                    description = section.description,
+                    checked = section.visible,
+                ) { visible -> host.onHomeSectionVisibilityChanged(section.preferenceKey, visible) }
             }
         }
     }

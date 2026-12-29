@@ -26,9 +26,12 @@ struct MetrolistApp: App {
         IosCastNetwork.shared.register(provider: IosCastNetworkHost())
         configureAppAudioSession()
         IosNowPlayingAnimatedArtworkBridge.shared.register(provider: IosNowPlayingAnimatedArtworkHost())
-        IosNowPlayingWidget.shared.register(reloader: WidgetTimelineReloader())
+        IosDisplayRegions.shared.register(provider: IosDisplayRegionHost())
+        IosCompactNumbers.shared.register(provider: IosCompactNumberHost())
+        IosWidgets.shared.register(reloader: WidgetTimelineReloader())
         if #available(iOS 17.0, *) {
             PlaybackControlIntent.handler = { IosNowPlayingWidget.shared.handle(command: $0) }
+            PlayPlaylistIntent.handler = { IosPlaylistWidget.shared.play(type: $0, id: $1, title: $2) }
         }
         if UserDefaults.standard.object(forKey: "iosOnboardingComplete") == nil {
             let existingDatabase = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
@@ -186,6 +189,17 @@ private struct AppHostView: View {
                 statusBarHidden = (notification.object as? NSNumber)?.boolValue ?? false
             }
             .onOpenURL { url in
+                // The recognizer widget opens this link because recording needs the app in the foreground.
+                // Links from anywhere else only open the app.
+                if url.scheme == "metrolist", url.host == "recognize" {
+                    guard IosWidgets.shared.isRecognizeLink(url: url.absoluteString) else { return }
+                    IosRecognitionWidget.shared.showListening()
+                    Task {
+                        let message = await IosRecognitionManager.shared.recognize()
+                        IosRecognitionWidget.shared.showResult(message: message)
+                    }
+                    return
+                }
                 MainViewControllerKt.handleOpenUrl(url: url.absoluteString)
             }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
@@ -197,8 +211,9 @@ private struct AppHostView: View {
 
 private func startSentryReporting() {
     guard IosSentryKt.iosCrashReportingAvailable() else { return }
+    IosSentryKt.applyOfflineModeToIosCrashReports()
     SentrySDK.start { options in
-        options.dsn = "https://fe4474514a54a507252b26c60e229016@o4511744603193344.ingest.de.sentry.io/4511744608436304"
+        options.dsn = IosSentryKt.iosSentryDsn()
         options.debug = false
         options.environment = "production"
         options.sendDefaultPii = false
@@ -213,13 +228,9 @@ private func startSentryReporting() {
         options.attachScreenshot = false
         options.attachViewHierarchy = false
         options.releaseName = IosSentryKt.iosSentryRelease()
-        options.initialScope = { scope in
-            let revision = IosSentryKt.iosSentrySourceRevision()
-            if !revision.isEmpty {
-                scope.setTag(value: revision, key: "source_revision")
-            }
-            return scope
-        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [OfflineModeURLProtocol.self] + (configuration.protocolClasses ?? [])
+        options.urlSession = URLSession(configuration: configuration)
         options.beforeBreadcrumb = { breadcrumb in
             redactBreadcrumb(breadcrumb)
             return breadcrumb
@@ -248,6 +259,23 @@ private func startSentryReporting() {
     }
 }
 
+/// Refuses crash report uploads while offline mode blocks the internet. Sentry keeps a report that got no response and retries it later.
+private final class OfflineModeURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool {
+        IosSentryKt.iosCrashReportsBlockedByOfflineMode()
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+    }
+
+    override func stopLoading() {}
+}
+
 private func redactDiagnostic(_ text: String) -> String {
     DiagnosticRedactionKt.redactDiagnosticText(text: text)
 }
@@ -269,6 +297,39 @@ struct ComposeView: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+}
+
+/// Reads the iPhone Duo fold and bar placement for the shared layout, which is built against an older iOS SDK.
+private final class IosDisplayRegionHost: NSObject, IosDisplayRegionProvider {
+    func activeFoldFrames(view: UIView) -> [IosDisplayRect] {
+        guard #available(iOS 27.1, *) else { return [] }
+        return MainActor.assumeIsolated {
+            view.reservedRegions(kind: .division).map { region in
+                IosDisplayRect(
+                    x: Double(region.frame.minX),
+                    y: Double(region.frame.minY),
+                    width: Double(region.frame.width),
+                    height: Double(region.frame.height)
+                )
+            }
+        }
+    }
+
+    func usesVerticalBars(view: UIView) -> Bool {
+        guard #available(iOS 27.1, *) else { return false }
+        return MainActor.assumeIsolated { view.traitCollection.verticalBarEdge != .unspecified }
+    }
+}
+
+private final class IosCompactNumberHost: NSObject, IosCompactNumberProvider {
+    func format(value: Int64, localeIdentifier: String) -> String {
+        value.formatted(
+            .number
+                .notation(.compactName)
+                .precision(.significantDigits(1...3))
+                .locale(Locale(identifier: localeIdentifier))
+        )
+    }
 }
 
 private final class IosNowPlayingAnimatedArtworkHost: NSObject, IosNowPlayingAnimatedArtworkProvider {

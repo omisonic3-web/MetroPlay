@@ -4,10 +4,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.metrolist.shared.api.musicvideo.CounterpartPositionMap
 import com.metrolist.shared.cast.CastDevice
 import com.metrolist.shared.cast.CastState
+import com.metrolist.shared.discord.resolveDiscordPlaylistName
 import com.metrolist.shared.model.RadioQueueChip
 import com.metrolist.shared.model.RepeatMode
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.MusicQueueEntry
+import com.metrolist.shared.playback.MusicQueueState
 import com.metrolist.shared.playback.PlaybackSeekSource
 import com.metrolist.shared.playback.QueueRemoval
 import com.metrolist.shared.playback.SleepTimerState
@@ -35,6 +37,7 @@ data class PlaybackUiState(
     val isReconnecting: Boolean = false,
     val error: PlaybackError? = null,
     val queueTitle: String? = null,
+    val isRadioQueue: Boolean = false,
     val queueChips: List<RadioQueueChip> = emptyList(),
     val isQueueLoading: Boolean = false,
     val suggestedTracks: List<SongItem> = emptyList(),
@@ -57,6 +60,15 @@ data class PlaybackUiState(
 ) {
     val currentPlaybackResource: PlaybackResource?
         get() = playbackResource?.takeIf { it.videoId == currentSong?.id }
+
+    /** The name Discord shows for this queue. A Listen Together guest's title comes from the host. */
+    fun discordPlaylistName(isGuest: Boolean): String? =
+        resolveDiscordPlaylistName(
+            playlist = (queue.getOrNull(currentQueueIndex) ?: currentSong)?.queuePlaylist,
+            albumName = currentSong?.album?.name,
+            queueTitle = queueTitle,
+            isRadioQueue = isRadioQueue && !isGuest,
+        )
 
     fun canSkipNext(allowSuggestions: Boolean = true): Boolean =
         currentQueueIndex in queue.indices &&
@@ -99,6 +111,15 @@ interface PlaybackController {
 
     fun currentPositionMs(): Long = state.value.positionMs
 
+    /** Reads the queue without waiting for the presentation flows. The indices match those of [removeQueueItems] and [moveQueueItem]. */
+    fun currentQueueState(): MusicQueueState =
+        state.value.let { state ->
+            MusicQueueState(
+                state.queueEntries ?: state.queue.mapIndexed { index, song -> MusicQueueEntry(index.toLong(), song) },
+                state.currentQueueIndex,
+            )
+        }
+
     // An empty queue marks a lone song, which Android follows with its radio.
     fun play(
         song: SongItem,
@@ -124,11 +145,13 @@ interface PlaybackController {
         play(song, songs)
     }
 
+    /** [mixingOrigin] is the playlist whose Mix applies to the queue. Only desktop passes it on; Android screens call PlayerConnection. */
     fun playQueueAtGeneration(
         expectedGeneration: Long,
         songs: List<SongItem>,
         startIndex: Int = 0,
         queueTitle: String? = null,
+        mixingOrigin: String? = null,
     ) {
         if (explicitPlaybackGeneration == expectedGeneration) playQueue(songs, startIndex, queueTitle)
     }
@@ -148,7 +171,32 @@ interface PlaybackController {
         if (explicitPlaybackGeneration == expectedGeneration) shuffleQueue(songs, queueTitle, songsOnly)
     }
 
+    /**
+     * Replaces the queue for an API request while [expectedGeneration] is still current. Playback always starts,
+     * whatever the "keep paused" preference says, and shuffle is forced on or off instead of following the current mode.
+     */
+    fun playQueueAtGeneration(
+        expectedGeneration: Long,
+        songs: List<SongItem>,
+        shuffle: Boolean,
+    ) {
+        if (shuffle) shuffleQueueAtGeneration(expectedGeneration, songs) else playQueueAtGeneration(expectedGeneration, songs)
+    }
+
     fun togglePlayPause()
+
+    /** Whether playback should be running, which stays true while a track loads, unlike [PlaybackUiState.isPlaying]. */
+    val wantsPlayback: Boolean get() = state.value.isPlaying
+
+    /** Pauses only when playback is wanted. Call it on the main thread so the check and the toggle see the same intent. */
+    fun pausePlayback() {
+        if (wantsPlayback) togglePlayPause()
+    }
+
+    /** Starts playback only when it is not wanted. Call it on the main thread so the check and the toggle see the same intent. */
+    fun resumePlayback() {
+        if (!wantsPlayback) togglePlayPause()
+    }
 
     fun seekTo(positionMs: Long)
 
@@ -160,9 +208,15 @@ interface PlaybackController {
         seekTo(positionMs)
     }
 
+    val podcastSeekActive: StateFlow<Boolean>? get() = null
+
     fun skipToNext()
 
     fun skipToPrevious()
+
+    fun skipToNextTrack() = skipToNext()
+
+    fun skipToPreviousTrack() = skipToPrevious()
 
     fun setPlaybackSpeed(speed: Float)
 
@@ -188,7 +242,10 @@ interface PlaybackController {
         if (playbackReplacementGeneration == expectedGeneration) addToQueue(songs)
     }
 
-    fun playQueueIndex(index: Int) {
+    fun playQueueIndex(
+        index: Int,
+        backward: Boolean,
+    ) {
         val snapshot = state.value
         snapshot.queue.getOrNull(index)?.let { play(it, snapshot.queue) }
     }
@@ -196,6 +253,12 @@ interface PlaybackController {
     fun playSuggestedTrack(song: SongItem) {
         play(song, state.value.queue + song)
     }
+
+    /**
+     * Captures the current track and returns an action that stops playback and clears the queue if that track is still current.
+     * The action returns false when it did nothing because playback moved on.
+     */
+    fun prepareDismissal(): (() -> Boolean)? = null
 
     fun removeQueueItem(index: Int) = Unit
 
@@ -221,6 +284,8 @@ interface PlaybackController {
 
     fun toggleRepeat() = Unit
 
+    fun setRepeatMode(mode: RepeatMode) = Unit
+
     fun startSleepTimer(
         durationMs: Long,
         fadeOut: Boolean,
@@ -228,6 +293,8 @@ interface PlaybackController {
     ) = Unit
 
     fun stopSleepTimerAfterCurrentSong(fadeOut: Boolean) = Unit
+
+    fun stopSleepTimerAtEndOfPlaylist(fadeOut: Boolean) = Unit
 
     fun cancelSleepTimer() = Unit
 

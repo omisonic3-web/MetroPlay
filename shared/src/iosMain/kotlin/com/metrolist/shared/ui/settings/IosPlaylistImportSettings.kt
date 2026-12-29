@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +41,6 @@ import com.metrolist.shared.generated.resources.import_cancel
 import com.metrolist.shared.generated.resources.import_cancelled_partial
 import com.metrolist.shared.generated.resources.import_default_imported_playlist_title
 import com.metrolist.shared.generated.resources.import_destination_favorites
-import com.metrolist.shared.generated.resources.import_duplicate_playlist_import_anyway
 import com.metrolist.shared.generated.resources.import_duplicate_playlist_message
 import com.metrolist.shared.generated.resources.import_duplicate_playlist_skip
 import com.metrolist.shared.generated.resources.import_duplicate_playlist_title
@@ -54,15 +54,18 @@ import com.metrolist.shared.generated.resources.import_error_no_library_matches
 import com.metrolist.shared.generated.resources.import_error_no_tracks_recognized
 import com.metrolist.shared.generated.resources.import_error_no_tracks_to_import
 import com.metrolist.shared.generated.resources.import_error_resolution_failed
+import com.metrolist.shared.generated.resources.import_error_search_limited
 import com.metrolist.shared.generated.resources.import_error_track_limit
 import com.metrolist.shared.generated.resources.import_error_unsupported_playlist_entries
 import com.metrolist.shared.generated.resources.import_error_youtube_dedicated_flow
+import com.metrolist.shared.generated.resources.import_notification_partial
 import com.metrolist.shared.generated.resources.import_source_text_file
 import com.metrolist.shared.generated.resources.import_status_failed
 import com.metrolist.shared.generated.resources.import_status_fetching_metadata
 import com.metrolist.shared.generated.resources.import_status_fetching_tracks
 import com.metrolist.shared.generated.resources.import_status_matching_tracks_short
 import com.metrolist.shared.generated.resources.import_status_saving_tracks
+import com.metrolist.shared.generated.resources.import_status_search_paused
 import com.metrolist.shared.generated.resources.import_tracks_found
 import com.metrolist.shared.generated.resources.load_playlist
 import com.metrolist.shared.generated.resources.local_playlist
@@ -73,7 +76,9 @@ import com.metrolist.shared.generated.resources.playlist_name
 import com.metrolist.shared.generated.resources.playlist_url
 import com.metrolist.shared.generated.resources.spotify_import_create_new_playlist
 import com.metrolist.shared.generated.resources.track
+import com.metrolist.shared.musiclink.PendingPlaylistImport
 import com.metrolist.shared.playlistimport.CsvPlaylist
+import com.metrolist.shared.playlistimport.DuplicatePlaylistActions
 import com.metrolist.shared.playlistimport.ImportErrorKey
 import com.metrolist.shared.playlistimport.ImportException
 import com.metrolist.shared.playlistimport.ImportProgressState
@@ -84,6 +89,7 @@ import com.metrolist.shared.playlistimport.PlaylistImportStatusManager
 import com.metrolist.shared.playlistimport.UnifiedPlaylistImporter
 import com.metrolist.shared.playlistimport.UniversalPlaylistParser
 import com.metrolist.shared.playlistimport.decodePlaylistText
+import com.metrolist.shared.playlistimport.importErrorMessage
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.ui.components.AlertDialog
 import com.metrolist.shared.ui.menu.CsvColumnMappingDialog
@@ -205,6 +211,15 @@ fun IosPlaylistImportSettings(
             }
     }
 
+    val pendingPlaylistLink by PendingPlaylistImport.url.collectAsState()
+    LaunchedEffect(pendingPlaylistLink, operation) {
+        if (pendingPlaylistLink == null || operation != null) return@LaunchedEffect
+        PendingPlaylistImport.take()?.let {
+            input = it
+            loadPlaylist()
+        }
+    }
+
     fun startImport(
         target: PlaylistImportManager.Destination,
         skipDuplicateCheck: Boolean = false,
@@ -247,7 +262,7 @@ fun IosPlaylistImportSettings(
                     ) {
                         val failed =
                             ImportProgressState.Failed(
-                                error.message.orEmpty(),
+                                importErrorMessage(error),
                                 error,
                                 (error as? ImportException)?.errorKey ?: ImportErrorKey.Generic,
                             )
@@ -397,9 +412,11 @@ fun IosPlaylistImportSettings(
                 Text(stringResource(Res.string.import_duplicate_playlist_message, detected.existingPlaylistName, detected.trackCount))
             },
             confirmButton = {
-                TextButton(onClick = { startImport(destination, skipDuplicateCheck = true) }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(Res.string.import_duplicate_playlist_import_anyway))
-                }
+                DuplicatePlaylistActions(
+                    duplicate = detected,
+                    onAddMissing = { startImport(it) },
+                    onImportAnyway = { startImport(destination, skipDuplicateCheck = true) },
+                )
             },
             dismissButton = {
                 TextButton(onClick = { duplicate = null }, shapes = ButtonDefaults.shapes()) {
@@ -449,7 +466,7 @@ private fun ImportProgressMessage(state: ImportProgressState) {
 
             is ImportProgressState.ResolvingTracks -> {
                 stringResource(
-                    Res.string.import_status_matching_tracks_short,
+                    if (state.searchPaused) Res.string.import_status_search_paused else Res.string.import_status_matching_tracks_short,
                     state.resolved,
                     state.total,
                 )
@@ -464,7 +481,18 @@ private fun ImportProgressMessage(state: ImportProgressState) {
             }
 
             is ImportProgressState.Completed -> {
-                pluralStringResource(Res.plurals.playlist_import_success, state.importedTracks, state.importedTracks)
+                if (state.unresolvedTracks.isNotEmpty()) {
+                    val partial =
+                        stringResource(
+                            Res.string.import_notification_partial,
+                            state.importedTracks,
+                            state.destinationName,
+                            state.unresolvedTracks.size,
+                        )
+                    if (state.searchLimited) partial + "\n" + stringResource(Res.string.import_error_search_limited) else partial
+                } else {
+                    pluralStringResource(Res.plurals.playlist_import_success, state.importedTracks, state.importedTracks)
+                }
             }
 
             is ImportProgressState.Failed -> {
@@ -503,6 +531,10 @@ private fun ImportProgressMessage(state: ImportProgressState) {
 
                     ImportErrorKey.ResolutionFailed -> {
                         stringResource(Res.string.import_error_resolution_failed)
+                    }
+
+                    ImportErrorKey.SearchLimited -> {
+                        stringResource(Res.string.import_error_search_limited)
                     }
 
                     ImportErrorKey.IncompleteSource -> {

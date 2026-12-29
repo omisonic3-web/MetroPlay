@@ -28,12 +28,15 @@ import com.metrolist.shared.generated.resources.repeat_mode_description
 import com.metrolist.shared.generated.resources.share
 import com.metrolist.shared.generated.resources.sleep_timer
 import com.metrolist.shared.generated.resources.sleep_timer_end_current_song_description
+import com.metrolist.shared.generated.resources.sleep_timer_end_of_playlist_description
 import com.metrolist.shared.generated.resources.sleep_timer_remaining
 import com.metrolist.shared.generated.resources.stopping_after_current_song
+import com.metrolist.shared.generated.resources.stopping_at_end_of_playlist
 import com.metrolist.shared.generated.resources.unlike
 import com.metrolist.shared.model.RepeatMode
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.SongLikeState
+import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.VintageClassicActionButtons
 import com.metrolist.shared.ui.components.VintageClassicBottomBar
 import com.metrolist.shared.ui.components.VintageClassicControls
@@ -121,8 +124,9 @@ internal fun ClassicPlayerTransportControls(
 internal fun ClassicPlayerHeaderActions(
     playerMenu: CursorContextMenuState,
     dialogs: PlayerDialogState,
+    overflowActions: List<PlayerMenuAction>,
 ) {
-    PlayerMoreMenu(playerMenu, dialogs) {
+    PlayerMoreMenu(playerMenu, dialogs, overflowActions = overflowActions) {
         ClassicPlayerActionButtons(
             onShareClick = { PlayerState.currentTrack?.let { AppState.shareLink(ShareUrls.song(it.id), it.title) } },
             onShowPlayerMenu = { playerMenu.openAnchored() },
@@ -160,12 +164,14 @@ internal fun ClassicPlayerBottomBar(dialogs: PlayerDialogState) {
     val remaining =
         when {
             !timerEnabled -> null
+            PlayerState.sleepTimerStopAtEndOfPlaylist -> stringResource(Res.string.stopping_at_end_of_playlist)
             PlayerState.sleepTimerStopAfterCurrentSong -> stringResource(Res.string.stopping_after_current_song)
             else -> formatSleepTimerRemaining(remainingMs)
         }
     val timerDescription =
         when {
             !timerEnabled -> stringResource(Res.string.sleep_timer)
+            PlayerState.sleepTimerStopAtEndOfPlaylist -> stringResource(Res.string.sleep_timer_end_of_playlist_description)
             PlayerState.sleepTimerStopAfterCurrentSong -> stringResource(Res.string.sleep_timer_end_current_song_description)
             else -> stringResource(Res.string.sleep_timer_remaining, remaining.orEmpty())
         }

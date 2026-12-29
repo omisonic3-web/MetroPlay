@@ -9,7 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -21,22 +20,72 @@ class NavigationContainerState {
     var change by mutableStateOf<NavigationChange?>(null)
         internal set
     internal var pendingPageOrigin: TransformOrigin? = null
-    internal var pendingAlbumArtworkSource: String? = null
+    internal var pendingAlbumArtworkSource by mutableStateOf<String?>(null)
     private val pageOrigins = mutableMapOf<Screen, TransformOrigin>()
-    internal val albumArtworkVisibility = mutableStateMapOf<String, Boolean>()
+    private val albumArtworkVisibilityChecks = mutableMapOf<String, () -> Boolean>()
+    internal var activeAlbumArtworkKey by mutableStateOf<String?>(null)
+        private set
+    private var activeAlbumArtworkVisible by mutableStateOf(false)
     internal var pendingPopup: NavigationPopupOrigin? = null
 
     internal fun takePopupSource(): NavigationPopupOrigin? = pendingPopup.also { pendingPopup = null }
+
+    internal fun registerAlbumArtworkVisibility(
+        key: String,
+        check: () -> Boolean,
+    ) {
+        albumArtworkVisibilityChecks[key] = check
+    }
+
+    internal fun unregisterAlbumArtworkVisibility(
+        key: String,
+        check: () -> Boolean,
+    ) {
+        if (albumArtworkVisibilityChecks[key] !== check) return
+        albumArtworkVisibilityChecks.remove(key)
+        updateActiveAlbumArtworkVisibility(key, false)
+    }
+
+    internal fun updateActiveAlbumArtworkVisibility(
+        key: String,
+        visible: Boolean,
+    ) {
+        if (key == activeAlbumArtworkKey && activeAlbumArtworkVisible != visible) {
+            activeAlbumArtworkVisible = visible
+        }
+    }
+
+    /**
+     * A card joins the shared transition when it is pressed, not when it navigates. Compose animates from the bounds
+     * an element had when it was last placed, so one added in the frame that opens the album starts at the header.
+     */
+    internal fun isAlbumArtworkCardShared(
+        key: String,
+        source: String,
+    ): Boolean =
+        // NavDisplay scales and fades the page during a back drag, but the overlay draws a shared element outside it.
+        !input.backInProgress &&
+            (source == pendingAlbumArtworkSource || (key == activeAlbumArtworkKey && activeAlbumArtworkVisible))
 
     internal fun navigate(
         change: NavigationChange,
         reuseOrigin: Boolean = false,
     ) {
+        val gesturePop = change.isPop && input.backInProgress
         input.reset()
-        if (change.isPop) {
-            val album = change.source as? Screen.Album
-            album?.artworkSource?.let { albumArtworkVisibility.remove(albumArtworkKey(album.id, it)) }
-        }
+        val album = (if (change.isPop) change.source else change.destination) as? Screen.Album
+        // A back gesture already moved the artwork with its page, so the rest of that pop must not morph it.
+        val key = album?.artworkSource?.takeUnless { gesturePop }?.let { albumArtworkKey(album.id, it) }
+        activeAlbumArtworkKey = key
+        activeAlbumArtworkVisible =
+            when {
+                key == null -> false
+
+                // The card is composed in this same frame and has to join at once. It leaves again if it is off screen.
+                change.isPop -> true
+
+                else -> albumArtworkVisibilityChecks[key]?.invoke() == true
+            }
         if (!change.isPop && (!reuseOrigin || change.destination !in pageOrigins)) {
             pageOrigins[change.destination] = pendingPageOrigin ?: TransformOrigin.Center
         }
@@ -55,10 +104,12 @@ class NavigationContainerState {
 
     internal val elementPattern: NavigationPattern
         get() {
-            val edge = change ?: return NavigationPattern.Default
-            val album = (if (edge.isPop) edge.source else edge.destination) as? Screen.Album ?: return edge.pattern
-            val key = album.artworkSource?.let { albumArtworkKey(album.id, it) }
-            return edge.pattern.takeIf { key != null && albumArtworkVisibility[key] == true } ?: NavigationPattern.Default
+            val edge = change
+            if (edge == null || input.backInProgress) return NavigationPattern.Default
+            return pagePattern(
+                source = if (edge.isPop) edge.destination else edge.source,
+                destination = if (edge.isPop) edge.source else edge.destination,
+            )
         }
 }
 
