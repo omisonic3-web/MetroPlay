@@ -13,16 +13,18 @@ The app downloads the matching APK, verifies its SHA-256 sidecar, then opens And
 3. The `MetroPlay Signed Releases` workflow builds both release variants and publishes the APKs plus SHA-256 files.
 4. Installed apps detect the latest release on startup and from the Updates panel.
 
-The workflow uses a monotonically increasing Android `versionCode` derived from the GitHub Actions run number. The tag supplies `versionName`.
+The workflow uses a monotonically increasing Android `versionCode` derived from the GitHub Actions run number (starting above the existing app's version code 156). The tag supplies `versionName`. The app compares `versionCode`, not the marketing version string, so it can also recognize an upgrade from the previous Metrolist-based installation.
 
 ## Required GitHub Actions secrets
 
 In repository Settings → Secrets and variables → Actions, add:
 
-- `METROPLAY_KEYSTORE_BASE64`: base64-encoded release keystore.
-- `METROPLAY_KEYSTORE_PASSWORD`: keystore password.
-- `METROPLAY_KEY_ALIAS`: signing key alias.
-- `METROPLAY_KEY_PASSWORD`: signing key password.
+- `KEYSTORE_PATH` (or legacy `KEYSTORE`): path to the release keystore or its base64-encoded contents.
+- `KEYSTORE_PASSWORD`: keystore password.
+- `KEY_ALIAS`: signing key alias.
+- `KEY_PASSWORD`: signing key password.
+
+These are the existing Android release-signing secret names used by the repository's original Android release workflow. The new MetroPlay release workflow reuses them so both app generations can be signed with the same certificate.
 
 Create or export a keystore locally and encode it as base64. Keep the original keystore and passwords in a secure password manager; never commit them to Git. The same keystore must sign every update for a given application ID.
 
