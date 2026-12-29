@@ -71,11 +71,12 @@ fun MetroPlayPlayerScreen() {
         ).safeDrawingPadding().padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
         val landscape = maxWidth > maxHeight
+        val portrait = !landscape
         val compact = maxHeight < 700.dp
         val artworkSize = if (landscape) {
             minOf(maxHeight * 0.70f, maxWidth * 0.32f)
         } else {
-            minOf(maxWidth * 0.76f, maxHeight * 0.34f)
+            minOf(maxWidth * 0.62f, maxHeight * 0.28f)
         }.coerceAtLeast(1.dp)
         val header: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -151,7 +152,7 @@ fun MetroPlayPlayerScreen() {
         } else {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+                verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp)) {
                 header()
                 MetroPlayArtwork(Modifier.width(artworkSize).aspectRatio(1f), selectedMode == "Video")
                 controls()
@@ -161,7 +162,7 @@ fun MetroPlayPlayerScreen() {
     if (panel.isNotEmpty()) {
         AlertDialog(onDismissRequest = { panel = "" }, title = { Text(panel) },
             text = { Text("Funcția necesită conectarea motorului de redare.", color = MutedText) },
-            confirmButton = { TextButton(onClick = { panel = "" }) { Text("Închide") } },
+            confirmButton = { TextButton(onClick = { if (panel == "Mai mult") showUpdates = true; panel = "" }) { Text(if (panel == "Mai mult") "Verifică actualizări" else "Închide") } },
             containerColor = Color(0xFF2C2020), titleContentColor = MainText)
     }
     if (showUpdates) {
