@@ -39,6 +39,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Fetch upstream stable release tags
+        run: |
+          git remote get-url upstream >/dev/null 2>&1 || git remote add upstream https://github.com/MetrolistGroup/Metrolist.git
+          git fetch upstream --tags --force
+
       - name: Select platform checks
         id: paths
         uses: ./.github/actions/ci-changes
