@@ -8,8 +8,8 @@ The app downloads the matching APK, verifies its SHA-256 sidecar, then opens And
 
 ## Publishing an update
 
-1. Increase the release version by creating a new tag, for example `v0.1.1`.
-2. Push the tag to GitHub: `git push origin v0.1.1`.
+1. Increase the release version by creating a new tag with the MetroPlay prefix, for example `metroplay-v0.1.1`.
+2. Push the tag to GitHub: `git push origin metroplay-v0.1.1`.
 3. The `MetroPlay Signed Releases` workflow builds both release variants and publishes the APKs plus SHA-256 files.
 4. Installed apps detect the latest release on startup and from the Updates panel.
 
