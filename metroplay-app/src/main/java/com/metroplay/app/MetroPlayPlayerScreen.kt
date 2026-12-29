@@ -66,15 +66,15 @@ fun MetroPlayPlayerScreen() {
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(
             Brush.verticalGradient(listOf(Color(0xFF3B1C1A), Color(0xFF241716), Color(0xFF111116)))
-        ).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 4.dp)
+        ).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 2.dp)
     ) {
         val landscape = maxWidth > maxHeight
-        val compact = maxHeight < 650.dp
+        val compact = maxHeight < 700.dp
         val artworkSize = if (landscape) {
-            minOf(maxHeight - 8.dp, maxWidth * 0.38f)
+            minOf(maxHeight * 0.72f, maxWidth * 0.30f)
         } else {
-            minOf(maxWidth * 0.78f, (maxHeight * 0.32f))
-        }.coerceAtLeast(48.dp)
+            minOf(maxWidth * 0.64f, maxHeight * 0.27f)
+        }.coerceAtLeast(32.dp)
         val header: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 GlassButton("⌄", "Înapoi", onClick = { showUpdates = true }, size = 40.dp)
@@ -92,7 +92,7 @@ fun MetroPlayPlayerScreen() {
         val controls: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Pregătit pentru muzica ta", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                    Text("Pregătit pentru muzica ta", color = MainText, fontSize = if (compact) 17.sp else 21.sp, fontWeight = FontWeight.Bold, maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text("MetroPlay • Player ${selectedMode.lowercase()}", color = MutedText, fontSize = 14.sp, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -103,7 +103,7 @@ fun MetroPlayPlayerScreen() {
             }
             Spacer(Modifier.height(4.dp))
             Slider(
-                value = progress, onValueChange = { progress = it }, modifier = Modifier.fillMaxWidth().height(36.dp),
+                value = progress, onValueChange = { progress = it }, modifier = Modifier.fillMaxWidth().height(28.dp),
                 colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color(0xFFEADBD4), inactiveTrackColor = Color(0x66FFFFFF)),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -111,10 +111,10 @@ fun MetroPlayPlayerScreen() {
                 Text("--:--", color = MutedText, fontSize = 12.sp)
             }
             Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                GlassButton("◂|", "Anterior", onClick = { progress = 0f }, size = 48.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 24.dp)) {
+                GlassButton("◂|", "Anterior", onClick = { progress = 0f }, size = if (compact) 40.dp else 48.dp)
                 Surface(
-                    modifier = Modifier.size(64.dp).clickable { playing = !playing },
+                    modifier = Modifier.size(if (compact) 52.dp else 64.dp).clickable { playing = !playing },
                     shape = CircleShape, color = Color(0xFFF8F5F2), shadowElevation = 8.dp,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -126,7 +126,7 @@ fun MetroPlayPlayerScreen() {
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().clip(CircleShape).background(GlassWhite)
-                    .border(1.dp, GlassBorder, CircleShape).padding(horizontal = 4.dp, vertical = 5.dp),
+                    .border(1.dp, GlassBorder, CircleShape).padding(horizontal = 2.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
             ) {
                 BottomAction("☷", "Coada", active = showQueue) { showQueue = !showQueue; showLyrics = false }
@@ -149,7 +149,7 @@ fun MetroPlayPlayerScreen() {
         } else {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)) {
+                verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
                 header()
                 MetroPlayArtwork(Modifier.width(artworkSize).aspectRatio(1f), selectedMode == "Video")
                 controls()
@@ -177,12 +177,12 @@ private fun MetroPlayArtwork(modifier: Modifier, isVideo: Boolean) {
     ) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x66F4C0A5), Color.Transparent), radius = 520f)))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (isVideo) "▶" else "♫", color = Color(0xFFF8D9C9), fontSize = 76.sp, fontWeight = FontWeight.Light)
+            Text(if (isVideo) "▶" else "♫", color = Color(0xFFF8D9C9), fontSize = 36.sp, fontWeight = FontWeight.Light)
             Spacer(Modifier.height(12.dp))
-            Text("METROPLAY", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 5.sp)
-            Text("YOUR MUSIC SPACE", color = Color(0xFFDCC0B7), fontSize = 9.sp, letterSpacing = 3.sp)
+            Text("METROPLAY", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Text("YOUR MUSIC SPACE", color = Color(0xFFDCC0B7), fontSize = 7.sp, letterSpacing = 1.sp)
         }
-        Text("NOW PLAYING", modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp), color = Color(0xCCFFFFFF), fontSize = 10.sp, letterSpacing = 3.sp)
+        
     }
 }
 
