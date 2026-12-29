@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,15 +67,15 @@ fun MetroPlayPlayerScreen() {
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(
             Brush.verticalGradient(listOf(Color(0xFF3B1C1A), Color(0xFF241716), Color(0xFF111116)))
-        ).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 2.dp)
+        ).safeDrawingPadding().padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
         val landscape = maxWidth > maxHeight
         val compact = maxHeight < 700.dp
         val artworkSize = if (landscape) {
-            minOf(maxHeight * 0.72f, maxWidth * 0.30f)
+            minOf(maxHeight * 0.70f, maxWidth * 0.32f)
         } else {
-            minOf(maxWidth * 0.64f, maxHeight * 0.27f)
-        }.coerceAtLeast(32.dp)
+            minOf(maxWidth * 0.68f, maxHeight * 0.28f)
+        }.coerceAtLeast(1.dp)
         val header: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 GlassButton("⌄", "Înapoi", onClick = { showUpdates = true }, size = 40.dp)
@@ -126,7 +127,7 @@ fun MetroPlayPlayerScreen() {
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().clip(CircleShape).background(GlassWhite)
-                    .border(1.dp, GlassBorder, CircleShape).padding(horizontal = 2.dp, vertical = 3.dp),
+                    .border(1.dp, GlassBorder, CircleShape).padding(horizontal = 4.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
             ) {
                 BottomAction("☷", "Coada", active = showQueue) { showQueue = !showQueue; showLyrics = false }
@@ -208,12 +209,12 @@ private fun GlassButton(label: String, description: String, onClick: () -> Unit,
 }
 
 @Composable
-private fun BottomAction(label: String, description: String, active: Boolean = false, onClick: () -> Unit) {
+private fun RowScope.BottomAction(label: String, description: String, active: Boolean = false, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 3.dp, vertical = 2.dp),
+        modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 1.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(label, color = if (active) WarmAccent else MainText, fontSize = 19.sp)
-        Text(description, color = if (active) WarmAccent else MutedText, fontSize = 8.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(label, color = if (active) WarmAccent else MainText, fontSize = 20.sp, maxLines = 1, softWrap = false)
+        Text(description, color = if (active) WarmAccent else MutedText, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
