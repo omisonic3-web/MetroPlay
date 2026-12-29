@@ -2,22 +2,24 @@ Material 3 odjemalec YouTube Music za Android
 
 Lastnosti:
 
-- Predvajajte katerokoli skladbo ali videoposnetek iz YT Music.
-- Predvajanje v ozadju
-- Osebne prilagojene hitre izbire
-- Upravljanje knjižnice
-- Prenos in predpomnjenje skladb za predvajanje brez povezave
-- Iskanje skladb, albumov, izvajalcev, videoposnetkov in seznamov predvajanja
-- Besedila v živo
-- Podpora za prijavo v račun YouTube Music
-- Sinhronizacija skladb, izvajalcev, albumov in seznamov predvajanja iz računa in v račun
-- Preskakanje tišine
-- Uvoz seznamov predvajanja
-- Normalizacija zvoka
-- Nastavitev tempa/višine tona
-- Upravljanje lokalnih seznamov predvajanja
-- Spreminjanje vrstnega reda skladb na seznamu ali v vrsti predvajanja
-- Svetla, temna, črna in dinamična tema
-- Časovnik za spanje
-- Material 3
-- itd.
+<ul>
+<li>Predvajajte katerokoli skladbo ali videoposnetek iz YT Music.</li>
+<li>Predvajanje v ozadju</li>
+<li>Osebne prilagojene hitre izbire</li>
+<li>Upravljanje knjižnice</li>
+<li>Prenos in predpomnjenje skladb za predvajanje brez povezave</li>
+<li>Iskanje skladb, albumov, izvajalcev, videoposnetkov in seznamov predvajanja</li>
+<li>Besedila v živo</li>
+<li>Podpora za prijavo v račun YouTube Music</li>
+<li>Sinhronizacija skladb, izvajalcev, albumov in seznamov predvajanja iz računa in v račun</li>
+<li>Preskakanje tišine</li>
+<li>Uvoz seznamov predvajanja</li>
+<li>Normalizacija zvoka</li>
+<li>Nastavitev tempa/višine tona</li>
+<li>Upravljanje lokalnih seznamov predvajanja</li>
+<li>Spreminjanje vrstnega reda skladb na seznamu ali v vrsti predvajanja</li>
+<li>Svetla, temna, črna in dinamična tema</li>
+<li>Časovnik za spanje</li>
+<li>Material 3</li>
+<li>itd.</li>
+</ul>
