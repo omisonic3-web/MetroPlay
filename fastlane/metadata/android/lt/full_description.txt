@@ -2,22 +2,24 @@
 
 Funkcijos:
 
-- Grok bet kokią dainą ar klipą iš „YT Music” 
-- Grojimas fone 
-- Suasmeninti greitieji pasiūlymai
-- Bibliotekos tvarkymas.
-- Atsisiųsk arba išsaugok podėlyje dainas klausymui be ryšio
-- Ieškok dainų, albumų, kūrėjų ir grojaraščių
-- Dainų tekstas tiesiogiai.
-- „YouTube Music” paskyros prijungimo palaikymas
-- Dainų, albumų, kūrėjų ir grojaraščių sinchronizacija iš ir į tavo paskyrą
-- Tylos praleidimas.
-- Grojaraščių įkėlimas.
-- Garso normalizacija.
-- Tempo ir garso aukščio reguliavimas.
-- Vietinių grojaraščių tvarkymas
-- Dainų tvarkos keitimas grojaraštyje arba grojimo eilėje.
-- Šviesioji - Tamsioji - Juodoji - Prisitaikanti tema
-- Miego laikmatis
-- „Material 3”.
-- ir daugiau.
+<ul>
+<li>Grok bet kokią dainą ar klipą iš „YT Music” </li>
+<li>Grojimas fone </li>
+<li>Suasmeninti greitieji pasiūlymai</li>
+<li>Bibliotekos tvarkymas.</li>
+<li>Atsisiųsk arba išsaugok podėlyje dainas klausymui be ryšio</li>
+<li>Ieškok dainų, albumų, kūrėjų ir grojaraščių</li>
+<li>Dainų tekstas tiesiogiai.</li>
+<li>„YouTube Music” paskyros prijungimo palaikymas</li>
+<li>Dainų, albumų, kūrėjų ir grojaraščių sinchronizacija iš ir į tavo paskyrą</li>
+<li>Tylos praleidimas.</li>
+<li>Grojaraščių įkėlimas.</li>
+<li>Garso normalizacija.</li>
+<li>Tempo ir garso aukščio reguliavimas.</li>
+<li>Vietinių grojaraščių tvarkymas</li>
+<li>Dainų tvarkos keitimas grojaraštyje arba grojimo eilėje.</li>
+<li>Šviesioji - Tamsioji - Juodoji - Prisitaikanti tema</li>
+<li>Miego laikmatis</li>
+<li>„Material 3”.</li>
+<li>ir daugiau.</li>
+</ul>
