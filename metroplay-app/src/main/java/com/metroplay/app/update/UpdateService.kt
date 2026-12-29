@@ -34,14 +34,10 @@ object UpdateService {
         try {
             val release = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
             val version = release.optString("tag_name").removePrefix("v")
-            val versionCode = Regex("""(?m)^MetroPlay-Version-Code:\\s*(\\d+)\\s*$""")
+            val versionCode = Regex("""(?m)^MetroPlay-Version-Code:\s*(\d+)\s*$""")
                 .find(release.optString("body"))?.groupValues?.get(1)?.toLongOrNull()
                 ?: return null
-            val installedVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                contextVersionCode()
-            } else {
-                BuildConfig.VERSION_CODE.toLong()
-            }
+            val installedVersionCode = BuildConfig.VERSION_CODE.toLong()
             if (version.isBlank() || versionCode <= installedVersionCode) return null
             val assets = release.getJSONArray("assets")
             val suffix = if (BuildConfig.DEVICE_MODE == "tv") "tv" else "phone"
@@ -100,8 +96,6 @@ object UpdateService {
         context.startActivity(intent)
         return "Deschide instalatorul Android și confirmă actualizarea."
     }
-
-    private fun contextVersionCode(): Long = BuildConfig.VERSION_CODE.toLong()
 
     private fun download(url: String, destination: File) {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
