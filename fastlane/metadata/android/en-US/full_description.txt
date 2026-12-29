@@ -1,18 +1,11 @@
-<ul>
-<li>Blazingly fast interruption-free YouTube Music playback</li>
-<li>YouTube Music login support, logged-out users can also enjoy the app</li>
-<li>Material 3 Expressive design</li>
-<li>Discord Rich Presence, Scrobbling thru Last.fm and Listenbrainz</li>
-<li>No ads</li>
-<li>Listen Together with other people online in real-time</li>
-<li>Casting to Google Cast, F-Cast, SONOS speakers, and over DLNA</li>
-<li>Importing backups/playlists from 30+ other clients and 6 different services</li>
-<li>Music recognition thru Shazam</li>
-<li>Fast custom lyrics provider, lyrics translations and romanization</li>
-<li>Translations in over 15 languages</li>
-<li>Video playback support</li>
-<li>Extensive content filtering options</li>
-<li>Canvas from Apple Music, Spotify, and YouTube Music</li>
-<li>Multiple player, thumbnail, miniplayer, and background types to choose from</li>
-<li>... and much more!</li>
-</ul>
+MetroPlay is a modern music player with a Material 3 Expressive interface.
+
+- Play music from YouTube Music, with or without signing in
+- Organize your library, playlists, albums and artists
+- Lyrics, translations and synchronized playback
+- Background playback and customizable player experience
+- Cast music to supported speakers and devices
+- Import playlists and backups from supported services
+- No advertisements
+
+MetroPlay is an independent, community-maintained project and is not affiliated with YouTube or Google.
