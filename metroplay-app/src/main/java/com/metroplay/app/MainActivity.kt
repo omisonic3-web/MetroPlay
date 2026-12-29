@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.metroplay.app.update.UpdatePanel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,6 +74,7 @@ private fun MetroPlayStartScreen(isTv: Boolean) {
                 FeatureTile("Caută", "Artiști și melodii", accent, isTv, Modifier.weight(1f))
                 FeatureTile("Bibliotecă", "Colecția ta", accent, isTv, Modifier.weight(1f))
             }
+            UpdatePanel()
             Spacer(modifier = Modifier.weight(1f))
             Text(
                 text = "PREVIEW • MOTORUL DE DATE URMEAZĂ SĂ FIE CONECTAT",
