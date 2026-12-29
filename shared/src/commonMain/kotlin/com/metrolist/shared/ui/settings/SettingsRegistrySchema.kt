@@ -11,8 +11,15 @@
 
 package com.metrolist.shared.ui.settings
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -21,6 +28,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.metrolist.shared.playback.AudioOutputDevice
+import com.metrolist.shared.ui.LocalIsTv
+import com.metrolist.shared.ui.tv.tvFocusHighlight
+import com.metrolist.shared.utils.isCrashReportingAvailable
 
 enum class SettingsPlatform {
     ANDROID,
@@ -33,6 +44,7 @@ enum class SettingsPageId {
     APPEARANCE_NAVIGATION,
     PLAYER,
     PLAYER_QUEUE,
+    PLAYER_MIX,
     CONTENT,
     CONTENT_HOME,
     LYRICS,
@@ -62,6 +74,7 @@ enum class SettingsPageId {
     DISCORD,
     SCROBBLING,
     DEVICE_CONNECT,
+    REMOTE_API,
     LISTEN_TOGETHER,
     EQUALIZER,
 }
@@ -72,6 +85,7 @@ enum class SettingsChangeEffect {
     SENTRY,
     AUTO_DOWNLOAD_ON_LIKE,
     AUTO_DOWNLOAD_SAVED_COLLECTIONS,
+    AUTO_DOWNLOAD_PLAYLIST_ADDITIONS,
     RESTART,
     PLAYBACK_SPEED,
     PLAYBACK_PITCH,
@@ -107,6 +121,7 @@ data class SharedSettingsHost(
     val bottomContentPadding: Dp = 0.dp,
     val storageSummary: String? = null,
     val updateSummary: String? = null,
+    val updateAvailable: Boolean = false,
     val availablePages: Set<SettingsPageId> = emptySet(),
     val externalPages: Set<SettingsPageId> = emptySet(),
     val initialPage: SettingsPageId? = null,
@@ -117,10 +132,14 @@ data class SharedSettingsHost(
     val onSettingChanged: (SettingsChangeEffect, Boolean?) -> Unit = { _, _ -> },
     val onFloatSettingChanged: (SettingsChangeEffect, Float) -> Unit = { _, _ -> },
     val hostChoices: Map<SettingsHostChoice, List<SettingsChoice>> = emptyMap(),
+    val hostChoiceLabels: Map<SettingsHostChoice, String> = emptyMap(),
     val onHostChoiceSelected: (SettingsHostChoice, String) -> Unit = { _, _ -> },
     val onAppIconClick: (() -> Unit)? = null,
+    val onEditSidebar: (() -> Unit)? = null,
+    val editSidebarEnabled: Boolean = true,
     val onSeedColorSelected: (Long) -> Unit = {},
     val lyricsPreview: @Composable (Modifier) -> Unit = { LyricsSettingsPreview(it) },
+    val audioOutputDevices: List<AudioOutputDevice> = emptyList(),
     val playbackSpeedEnabled: Boolean = true,
     val isAudioProcessingAvailable: Boolean = true,
     val playbackSpeedOverride: Float? = null,
@@ -130,6 +149,7 @@ data class SharedSettingsHost(
     val fontPrimaryActions: List<SettingsHostAction> = emptyList(),
     val fontDownloadActions: List<SettingsHostAction> = emptyList(),
     val privacyDiagnosticActions: List<SettingsHostAction> = emptyList(),
+    val crashReportingAvailable: Boolean = isCrashReportingAvailable(),
     val onClearSearchHistory: (() -> Unit)? = null,
     val onSwitchYouTubeChannel: (() -> Unit)? = null,
     val customPageIcons: Map<SettingsPageId, @Composable (Color) -> Unit> = emptyMap(),
@@ -447,6 +467,24 @@ class SettingsGroupRegistryBuilder internal constructor(
                 confirmationMessage = confirmationMessage,
                 onClick = onClick,
             )
+    }
+
+    /** Text to read, without a control. */
+    fun info(
+        id: String,
+        title: String,
+        description: String,
+    ) = custom(id, title, description) {
+        // A remote scrolls only by moving focus, so on TV the text needs to take it.
+        val focus = if (LocalIsTv.current) Modifier.tvFocusHighlight(MaterialTheme.shapes.medium, outlined = true).focusable() else Modifier
+        Column(Modifier.fillMaxWidth().then(focus).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 
     fun custom(

@@ -23,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.rememberDialogState
+import com.metrolist.desktop.auth.WebView2UnavailableException
 import com.metrolist.desktop.auth.readWindowsLoginHelperOutput
 import com.metrolist.desktop.ui.DesktopDensityProvider
 import com.metrolist.desktop.ui.components.WebViewAvailabilityLoading
@@ -45,6 +47,7 @@ import com.metrolist.desktop.ui.components.WebViewUnavailableContent
 import com.metrolist.desktop.ui.components.rememberLinuxWebKitAvailable
 import com.metrolist.desktop.utils.prepareDesktopWebViewDataDirectory
 import com.metrolist.desktop.web.DesktopBrowser
+import com.metrolist.desktop.web.DesktopWebViewAvailability
 import com.metrolist.desktop.web.rememberDesktopBrowser
 import com.metrolist.desktop.window.ClearWindowContentOnDispose
 import com.metrolist.desktop.window.DesktopDialogWindow
@@ -74,6 +77,7 @@ import com.metrolist.shared.generated.resources.login_failed_with_error
 import com.metrolist.shared.generated.resources.login_helper_failed
 import com.metrolist.shared.generated.resources.login_helper_not_found
 import com.metrolist.shared.generated.resources.login_successful_syncing
+import com.metrolist.shared.generated.resources.login_webview2_unavailable
 import com.metrolist.shared.generated.resources.login_window_closed_or_failed
 import com.metrolist.shared.generated.resources.login_window_closed_unfinished
 import com.metrolist.shared.generated.resources.ready_to_start_login
@@ -82,6 +86,7 @@ import com.metrolist.shared.generated.resources.sign_in_youtube_music
 import com.metrolist.shared.generated.resources.signin_cleanup_failed
 import com.metrolist.shared.generated.resources.start_login_process
 import com.metrolist.shared.generated.resources.switch_youtube_channel
+import com.metrolist.shared.generated.resources.token_login
 import com.metrolist.shared.generated.resources.webview_cleanup_failed
 import com.metrolist.shared.generated.resources.windows_login_helper
 import com.metrolist.shared.generated.resources.youtube_login_webview_unwritable
@@ -89,6 +94,7 @@ import com.metrolist.shared.generated.resources.youtube_signin_unavailable
 import com.metrolist.shared.playlistimport.awaitProviderCredentials
 import com.metrolist.shared.ui.components.AccountPickerList
 import com.metrolist.shared.ui.components.ContainedLoadingIndicator
+import com.metrolist.shared.ui.components.signInBlockedByOfflineMode
 import com.metrolist.shared.ui.hasAuthCookie
 import com.metrolist.shared.ui.sanitizeDataSyncId
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
@@ -135,6 +141,8 @@ private sealed interface WindowsLoginStatus {
 
     data object ClosedOrFailed : WindowsLoginStatus
 
+    data object WebView2Unavailable : WindowsLoginStatus
+
     data class Failed(
         val error: String,
     ) : WindowsLoginStatus
@@ -143,9 +151,11 @@ private sealed interface WindowsLoginStatus {
 @Composable
 fun LoginDialog(
     onDismissRequest: () -> Unit,
-    onAuthDataExtracted: (cookie: String, visitorData: String, dataSyncId: String, authUser: String) -> Unit,
+    onCredentialsSaved: () -> Unit,
+    onUseTokenLogin: () -> Unit,
     isSwitchingChannel: Boolean = false,
 ) {
+    if (signInBlockedByOfflineMode(onDismissRequest)) return
     var loginCompleted by remember { mutableStateOf(false) }
     var cleanupRequested by remember { mutableStateOf(false) }
     var cleanupError by remember { mutableStateOf<String?>(null) }
@@ -219,23 +229,15 @@ fun LoginDialog(
                                 }
                             }
                         }
-                    } else if (OsUtil.isWindows && isSwitchingChannel) {
-                        WindowsAccountContent(
-                            isSwitchingChannel = true,
-                            onAuthDataExtracted = { cookie, visitorData, dataSyncId, authUser ->
-                                loginCompleted = true
-                                onAuthDataExtracted(cookie, visitorData, dataSyncId, authUser)
-                            },
-                            onDismissRequest = requestDismiss,
-                        )
                     } else if (OsUtil.isWindows) {
                         WindowsAccountContent(
-                            isSwitchingChannel = false,
-                            onAuthDataExtracted = { cookie, visitorData, dataSyncId, authUser ->
+                            isSwitchingChannel = isSwitchingChannel,
+                            onCredentialsSaved = {
                                 loginCompleted = true
-                                onAuthDataExtracted(cookie, visitorData, dataSyncId, authUser)
+                                onCredentialsSaved()
                             },
                             onDismissRequest = requestDismiss,
+                            onUseTokenLogin = onUseTokenLogin,
                         )
                     } else if (webKitAvailable == null) {
                         WebViewAvailabilityLoading()
@@ -253,9 +255,9 @@ fun LoginDialog(
                         )
                     } else {
                         WebViewContent(
-                            onAuthDataExtracted = { cookie, visitorData, dataSyncId, authUser ->
+                            onCredentialsSaved = {
                                 loginCompleted = true
-                                onAuthDataExtracted(cookie, visitorData, dataSyncId, authUser)
+                                onCredentialsSaved()
                             },
                             onDismissRequest = requestDismiss,
                             isSwitchingChannel = isSwitchingChannel,
@@ -270,8 +272,9 @@ fun LoginDialog(
 @Composable
 private fun WindowsAccountContent(
     isSwitchingChannel: Boolean,
-    onAuthDataExtracted: (cookie: String, visitorData: String, dataSyncId: String, authUser: String) -> Unit,
+    onCredentialsSaved: () -> Unit,
     onDismissRequest: () -> Unit,
+    onUseTokenLogin: () -> Unit,
 ) {
     val authManager = remember { AuthManager() }
     var authData by remember {
@@ -288,6 +291,21 @@ private fun WindowsAccountContent(
     var loginUrl by remember { mutableStateOf<String?>(null) }
     var completedSignInUrl by remember { mutableStateOf<String?>(null) }
 
+    suspend fun completeLogin(candidate: AuthData) {
+        if (authManager.validateAndSaveCredentials(
+                candidate.cookie,
+                candidate.visitorData,
+                candidate.dataSyncId,
+                candidate.authUser,
+                accounts,
+            )
+        ) {
+            onCredentialsSaved()
+        } else {
+            failed = true
+        }
+    }
+
     LaunchedEffect(authData, needsLogin) {
         if (!needsLogin) {
             busy = true
@@ -300,17 +318,7 @@ private fun WindowsAccountContent(
                 failed = accounts.isEmpty()
                 if (accountDiscoveryAction(accounts.size, isSwitchingChannel) == AccountDiscoveryAction.COMPLETE_LOGIN) {
                     val candidate = authData.copy(dataSyncId = singleAccountDataSyncId(authData.dataSyncId, accounts))
-                    if (authManager.validateAndSaveCredentials(
-                            candidate.cookie,
-                            candidate.visitorData,
-                            candidate.dataSyncId,
-                            candidate.authUser,
-                        )
-                    ) {
-                        onAuthDataExtracted(candidate.cookie, candidate.visitorData, candidate.dataSyncId, candidate.authUser)
-                    } else {
-                        failed = true
-                    }
+                    completeLogin(candidate)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -346,6 +354,7 @@ private fun WindowsAccountContent(
                     onDismissRequest()
                 }
             },
+            onUseTokenLogin = onUseTokenLogin,
             loginUrl = loginUrl,
         )
         return
@@ -397,62 +406,17 @@ private fun WindowsAccountContent(
                         failed = false
                         try {
                             if (selected == null) {
-                                if (authManager.validateAndSaveCredentials(
-                                        authData.cookie,
-                                        authData.visitorData,
-                                        authData.dataSyncId,
-                                        authData.authUser,
-                                    )
-                                ) {
-                                    onAuthDataExtracted(
-                                        authData.cookie,
-                                        authData.visitorData,
-                                        authData.dataSyncId,
-                                        authData.authUser,
-                                    )
-                                } else {
-                                    failed = true
-                                }
+                                completeLogin(authData)
                             } else {
                                 val handled =
                                     selectWebViewAccount(
                                         authData,
                                         selected,
-                                        validateAndComplete = { candidate ->
-                                            if (authManager.validateAndSaveCredentials(
-                                                    candidate.cookie,
-                                                    candidate.visitorData,
-                                                    candidate.dataSyncId,
-                                                    candidate.authUser,
-                                                )
-                                            ) {
-                                                onAuthDataExtracted(
-                                                    candidate.cookie,
-                                                    candidate.visitorData,
-                                                    candidate.dataSyncId,
-                                                    candidate.authUser,
-                                                )
-                                            } else {
-                                                failed = true
-                                            }
-                                        },
+                                        validateAndComplete = { completeLogin(it) },
                                         navigate = { url ->
                                             if (url == completedSignInUrl) {
-                                                val resolved =
-                                                    authData.dataSyncId.isNotBlank() &&
-                                                        authManager.validateAndSaveCredentials(
-                                                            authData.cookie,
-                                                            authData.visitorData,
-                                                            authData.dataSyncId,
-                                                            authData.authUser,
-                                                        )
-                                                if (resolved) {
-                                                    onAuthDataExtracted(
-                                                        authData.cookie,
-                                                        authData.visitorData,
-                                                        authData.dataSyncId,
-                                                        authData.authUser,
-                                                    )
+                                                if (authData.dataSyncId.isNotBlank()) {
+                                                    completeLogin(authData)
                                                 } else {
                                                     failed = true
                                                 }
@@ -485,9 +449,11 @@ private fun WindowsAccountContent(
 private fun WindowsHelperContent(
     onAuthDataExtracted: (cookie: String, visitorData: String, dataSyncId: String, authUser: String) -> Unit,
     onDismissRequest: () -> Unit,
+    onUseTokenLogin: () -> Unit,
     loginUrl: String? = null,
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val browserFailure by DesktopWebViewAvailability.shared.creationFailure.collectAsState()
     var status by remember { mutableStateOf<WindowsLoginStatus>(WindowsLoginStatus.Ready) }
     var isRunning by remember { mutableStateOf(false) }
 
@@ -542,6 +508,8 @@ private fun WindowsHelperContent(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: WebView2UnavailableException) {
+                status = WindowsLoginStatus.WebView2Unavailable
             } catch (e: Exception) {
                 status = WindowsLoginStatus.Failed(e.message ?: e::class.simpleName.orEmpty())
             } finally {
@@ -551,7 +519,9 @@ private fun WindowsHelperContent(
     }
 
     LaunchedEffect(Unit) {
-        val _ = launchHelper()
+        if (browserFailure == null) {
+            val _ = launchHelper()
+        }
     }
 
     val statusText =
@@ -562,6 +532,7 @@ private fun WindowsHelperContent(
             is WindowsLoginStatus.Success -> stringResource(Res.string.login_successful_syncing)
             is WindowsLoginStatus.ClosedUnfinished -> stringResource(Res.string.login_window_closed_unfinished)
             is WindowsLoginStatus.ClosedOrFailed -> stringResource(Res.string.login_window_closed_or_failed)
+            is WindowsLoginStatus.WebView2Unavailable -> stringResource(Res.string.login_webview2_unavailable)
             is WindowsLoginStatus.Failed -> stringResource(Res.string.login_helper_failed, currentStatus.error)
         }
 
@@ -575,12 +546,19 @@ private fun WindowsHelperContent(
         Text(statusText, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(32.dp))
 
-        if (!isRunning) {
-            Button(onClick = { val _ = launchHelper() }, shapes = ButtonDefaults.shapes()) {
-                Text(stringResource(Res.string.start_login_process))
-            }
-        } else {
+        if (isRunning) {
             ContainedLoadingIndicator()
+        } else {
+            if (browserFailure != null || status == WindowsLoginStatus.WebView2Unavailable) {
+                Button(onClick = onUseTokenLogin, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(Res.string.token_login))
+                }
+            }
+            if (status != WindowsLoginStatus.WebView2Unavailable) {
+                Button(onClick = { val _ = launchHelper() }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(Res.string.start_login_process))
+                }
+            }
         }
 
         Spacer(Modifier.height(16.dp))
@@ -592,7 +570,7 @@ private fun WindowsHelperContent(
 
 @Composable
 private fun WebViewContent(
-    onAuthDataExtracted: (cookie: String, visitorData: String, dataSyncId: String, authUser: String) -> Unit,
+    onCredentialsSaved: () -> Unit,
     onDismissRequest: () -> Unit,
     isSwitchingChannel: Boolean,
 ) {
@@ -643,7 +621,10 @@ private fun WebViewContent(
         }
     }
 
-    suspend fun finalizeLogin(authData: AuthData) {
+    suspend fun finalizeLogin(
+        authData: AuthData,
+        accounts: List<AccountsListResponse.Account> = emptyList(),
+    ) {
         currentCoroutineContext().ensureActive()
         loginStage = LoginStage.Completing
         val validated =
@@ -653,6 +634,7 @@ private fun WebViewContent(
                     authData.visitorData,
                     authData.dataSyncId,
                     authData.authUser,
+                    accounts,
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -665,7 +647,7 @@ private fun WebViewContent(
             return
         }
         hasCompletedLogin = true
-        onAuthDataExtracted(authData.cookie, authData.visitorData, authData.dataSyncId, authData.authUser)
+        onCredentialsSaved()
     }
 
     suspend fun checkAvailableAccounts(authData: AuthData) {
@@ -700,7 +682,7 @@ private fun WebViewContent(
 
             AccountDiscoveryAction.COMPLETE_LOGIN -> {
                 val dataSyncId = singleAccountDataSyncId(authData.dataSyncId, accounts)
-                finalizeLogin(authData.copy(dataSyncId = dataSyncId))
+                finalizeLogin(authData.copy(dataSyncId = dataSyncId), accounts)
             }
         }
     }
@@ -801,7 +783,7 @@ private fun WebViewContent(
                                 if (!selectWebViewAccount(
                                         authData,
                                         account,
-                                        validateAndComplete = { finalizeLogin(it) },
+                                        validateAndComplete = { finalizeLogin(it, accounts) },
                                         navigate = { url ->
                                             loginStage = LoginStage.SwitchingAccount
                                             browser.loadUrl(url)

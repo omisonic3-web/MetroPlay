@@ -14,6 +14,7 @@ import com.metrolist.shared.state.GlobalInnerTube
 import com.metrolist.shared.state.GlobalYouTube
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.SongLikeState
+import com.metrolist.shared.ui.sanitizeAuthUser
 import com.metrolist.shared.ui.sanitizeDataSyncId
 import com.metrolist.shared.utils.clearWebCookies
 import com.metrolist.shared.youtube.logging.YtLogger
@@ -56,10 +57,12 @@ private val delegatedSessionMutex = Mutex()
 // Readers take this with the resolver's write so one account's page id is never paired with another account's dataSyncId.
 private val delegatedSessionLock = ReentrantLock()
 private var lastDelegatedSessionAttempt: Pair<String, TimeMark>? = null
+private var delegatedSessionRerunRequested = false
 
 internal fun resetDelegatedSessionLookup() {
     delegatedSessionLock.withLock {
         lastDelegatedSessionAttempt = null
+        delegatedSessionRerunRequested = false
     }
 }
 
@@ -125,15 +128,32 @@ private fun launchDelegatedSessionResolution(waitIfRunning: Boolean) {
     delegatedSessionScope.launch {
         if (waitIfRunning) {
             delegatedSessionMutex.lock()
-        } else if (!delegatedSessionMutex.tryLock()) {
-            return@launch
+        } else {
+            // The running lookup read the session before this request, so it runs once more instead of dropping it.
+            val acquired =
+                delegatedSessionLock.withLock {
+                    delegatedSessionMutex.tryLock().also { if (!it) delegatedSessionRerunRequested = true }
+                }
+            if (!acquired) return@launch
         }
-        val installed =
-            try {
-                resolveDelegatedSessionSafely()
-            } finally {
-                delegatedSessionMutex.unlock()
+        var installed = false
+        var holdsMutex = true
+        try {
+            while (holdsMutex) {
+                delegatedSessionLock.withLock { delegatedSessionRerunRequested = false }
+                // A rerun usually finds nothing left to install, which must not hide the first run's result.
+                installed = resolveDelegatedSessionSafely() || installed
+                // Checking the flag and releasing under one lock keeps a request from arriving in between.
+                delegatedSessionLock.withLock {
+                    if (!delegatedSessionRerunRequested) {
+                        delegatedSessionMutex.unlock()
+                        holdsMutex = false
+                    }
+                }
             }
+        } finally {
+            if (holdsMutex) delegatedSessionMutex.unlock()
+        }
         // Retry likes requests cancelled when the account identity or brand page was installed.
         if (installed) {
             SongLikeState.refreshLikesFromRemoteAsync()
@@ -172,7 +192,7 @@ internal fun isDelegatedSessionLookupPending(): Boolean {
     }
 }
 
-private suspend fun fetchDelegatedSessionAccounts() = GlobalYouTubeRepository.instance.getAccountsList(publishExpiredSessionNotice = false)
+private suspend fun fetchDelegatedSessionAccounts() = GlobalYouTubeRepository.instance.getAccountsList()
 
 class AuthManager {
     val cookieMap: Map<String, String>
@@ -251,6 +271,7 @@ class AuthManager {
             }
             syncToInnerTube(sanitizedCookie, visitorData, dataSyncId, sanitizedAuthUser, useLoginForBrowse = true)
         }
+        YtLogger.w("YouTubeAuth", "Credentials saved authUser=$sanitizedAuthUser ${sanitizedCookie.sessionCookieSummary()}")
         SongLikeState.activateCurrentAccount()
     }
 
@@ -261,8 +282,9 @@ class AuthManager {
         authUser: String,
     ): List<AccountsListResponse.Account> {
         val accounts =
-            candidateRepository(cookie, visitorData, dataSyncId, authUser)
-                .getAccountsList(publishExpiredSessionNotice = false)
+            withCandidate(cookie, visitorData, dataSyncId, authUser) {
+                it.getAccountsList(publishExpiredSessionNotice = false)
+            }
         val selectable = accounts.count { it.selectionDataSyncId(dataSyncId) != null || !it.signinUrl.isNullOrBlank() }
         YtLogger.w("YouTubeAuth", "Account discovery parsed=${accounts.size} selectable=$selectable")
         return accounts
@@ -273,51 +295,55 @@ class AuthManager {
         visitorData: String,
         dataSyncId: String,
         authUser: String,
-    ): Boolean {
-        val repository = candidateRepository(cookie, visitorData, dataSyncId, authUser)
-        return validateAndSaveCredentials(
+        discoveredAccounts: List<AccountsListResponse.Account> = emptyList(),
+    ): Boolean =
+        validateAndSaveCredentials(
             cookie = cookie,
             visitorData = visitorData,
             dataSyncId = dataSyncId,
             authUser = authUser,
-            fetchAccountInfo = { repository.getAccountInfo(publishExpiredSessionNotice = false) },
-            fetchAccounts = { repository.getAccountsList(publishExpiredSessionNotice = false) },
+            discoveredAccounts = discoveredAccounts,
+            fetchAccountInfo = { it.getAccountInfo(publishExpiredSessionNotice = false) },
+            fetchAccounts = { it.getAccountsList(publishExpiredSessionNotice = false) },
         ).also { saved -> if (saved) launchDelegatedSessionResolution(waitIfRunning = true) }
-    }
 
     internal suspend fun validateAndSaveCredentials(
         cookie: String,
         visitorData: String,
         dataSyncId: String,
         authUser: String,
-        fetchAccountInfo: suspend () -> AccountInfo?,
-        fetchAccounts: suspend () -> List<AccountsListResponse.Account> = { emptyList() },
+        fetchAccountInfo: suspend (YouTubeRepository) -> AccountInfo?,
+        fetchAccounts: suspend (YouTubeRepository) -> List<AccountsListResponse.Account> = { emptyList() },
         accountLookupTimeoutMs: Long = 2_500L,
+        discoveredAccounts: List<AccountsListResponse.Account> = emptyList(),
     ): Boolean {
         currentCoroutineContext().ensureActive()
-        val accountInfo = fetchAccountInfo() ?: return false
-        val (resolvedDataSyncId, resolvedDelegatedSessionId) =
-            if (sanitizeDataSyncId(dataSyncId).isBlank()) {
-                val accounts =
-                    try {
-                        withTimeoutOrNull(accountLookupTimeoutMs) { fetchAccounts() }.orEmpty()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (error: Exception) {
-                        YtLogger.e("YouTubeAuth", "Account identity lookup failed type=${error::class.simpleName}")
-                        emptyList()
-                    }
-                val resolved = activeAccountDataSyncId(dataSyncId, accounts)
-                resolved to resolved.takeIf { sanitizeDataSyncId(it).isNotBlank() }?.let { delegatedSessionIdFor(it, accounts) }
-            } else {
-                dataSyncId to null
+        val selectedPageId = delegatedSessionIdFor(dataSyncId, discoveredAccounts)
+        return withCandidate(cookie, visitorData, dataSyncId, authUser, selectedPageId) { repository ->
+            val accountInfo = fetchAccountInfo(repository) ?: return false
+            val (resolvedDataSyncId, resolvedDelegatedSessionId) =
+                if (sanitizeDataSyncId(dataSyncId).isBlank()) {
+                    val accounts =
+                        try {
+                            withTimeoutOrNull(accountLookupTimeoutMs) { fetchAccounts(repository) }.orEmpty()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (error: Exception) {
+                            YtLogger.e("YouTubeAuth", "Account identity lookup failed type=${error::class.simpleName}")
+                            emptyList()
+                        }
+                    val resolved = activeAccountDataSyncId(dataSyncId, accounts)
+                    resolved to resolved.takeIf { sanitizeDataSyncId(it).isNotBlank() }?.let { delegatedSessionIdFor(it, accounts) }
+                } else {
+                    dataSyncId to selectedPageId
+                }
+            currentCoroutineContext().ensureActive()
+            withContext(Dispatchers.IO) {
+                saveCredentialsInternal(cookie, visitorData, resolvedDataSyncId, accountInfo, authUser, resolvedDelegatedSessionId)
             }
-        currentCoroutineContext().ensureActive()
-        withContext(Dispatchers.IO) {
-            saveCredentialsInternal(cookie, visitorData, resolvedDataSyncId, accountInfo, authUser, resolvedDelegatedSessionId)
+            GlobalYouTubeRepository.instance.lastAccountInfo = accountInfo
+            true
         }
-        GlobalYouTubeRepository.instance.lastAccountInfo = accountInfo
-        return true
     }
 
     suspend fun clearAllCredentials(): Result<Unit> = clearAllCredentials(::clearWebCookies)
@@ -558,29 +584,30 @@ class AuthManager {
         }
     }
 
-    private fun candidateRepository(
-        cookie: String,
-        visitorData: String,
-        dataSyncId: String,
-        authUser: String,
-    ): YouTubeRepository = YouTubeRepository(candidateInnerTube(cookie, visitorData, dataSyncId, authUser))
-
     // account_menu rejects raw system locale extensions with HTTP 400; use the resolved content locale.
-    internal fun candidateInnerTube(
+    private inline fun <T> withCandidate(
         cookie: String,
         visitorData: String,
         dataSyncId: String,
         authUser: String,
-    ): InnerTube =
-        GlobalInnerTube.instance.createIsolatedSession(includeAccount = false).apply {
-            replaceSession(
+        delegatedSessionId: String? = null,
+        block: (YouTubeRepository) -> T,
+    ): T {
+        val candidate = GlobalInnerTube.instance.createIsolatedSession(includeAccount = false)
+        try {
+            candidate.replaceSession(
                 cookie = sanitizeCookieString(cookie),
                 visitorData = visitorData,
                 dataSyncId = dataSyncId,
                 authUser = sanitizeAuthUser(authUser),
                 useLoginForBrowse = true,
+                delegatedSessionId = delegatedSessionId,
             )
+            return block(YouTubeRepository(candidate))
+        } finally {
+            candidate.close()
         }
+    }
 
     private fun syncToInnerTube(
         cookie: String,
@@ -597,6 +624,4 @@ class AuthManager {
             useLoginForBrowse = useLoginForBrowse,
         )
     }
-
-    private fun sanitizeAuthUser(authUser: String): String = authUser.filter { it.isDigit() }.ifBlank { "0" }
 }

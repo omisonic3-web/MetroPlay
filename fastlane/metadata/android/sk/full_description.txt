@@ -2,22 +2,24 @@ Material 3 YouTube Music klient pre Android
 
 Funkcie:
 
-- Prehrajte si akúkoľvek skladbu alebo video z YT Music
-- Prehrávanie na pozadí
-- Personalizované rýchle výbery
-- Správa knižnice
-- Sťahovanie a ukladanie skladieb do vyrovnávacej pamäte pre prehrávanie offline
-- Vyhľadávanie skladieb, albumov, interpretov, videí a zoznamov skladieb
-- Živé texty
-- Podpora prihlásenia do účtu YouTube Music
-- Synchronizácia skladieb, interpretov, albumov a zoznamov skladieb z vášho účtu a do neho
-- Preskočiť tiché momenty v skladbách
-- Importovať zoznamy skladieb
-- Normalizácia zvuku
-- Úprava tempa/výšky tónu
-- Správa lokálnych playlistov
-- Zmena poradia skladieb v zozname skladieb alebo v rade
-- Svetlá - Tmavá - Čierna - Dynamická téma
-- Časovač vypnutia
-- Materiál 3
-- atd.
+<ul>
+<li>Prehrajte si akúkoľvek skladbu alebo video z YT Music</li>
+<li>Prehrávanie na pozadí</li>
+<li>Personalizované rýchle výbery</li>
+<li>Správa knižnice</li>
+<li>Sťahovanie a ukladanie skladieb do vyrovnávacej pamäte pre prehrávanie offline</li>
+<li>Vyhľadávanie skladieb, albumov, interpretov, videí a zoznamov skladieb</li>
+<li>Živé texty</li>
+<li>Podpora prihlásenia do účtu YouTube Music</li>
+<li>Synchronizácia skladieb, interpretov, albumov a zoznamov skladieb z vášho účtu a do neho</li>
+<li>Preskočiť tiché momenty v skladbách</li>
+<li>Importovať zoznamy skladieb</li>
+<li>Normalizácia zvuku</li>
+<li>Úprava tempa/výšky tónu</li>
+<li>Správa lokálnych playlistov</li>
+<li>Zmena poradia skladieb v zozname skladieb alebo v rade</li>
+<li>Svetlá - Tmavá - Čierna - Dynamická téma</li>
+<li>Časovač vypnutia</li>
+<li>Materiál 3</li>
+<li>atd.</li>
+</ul>

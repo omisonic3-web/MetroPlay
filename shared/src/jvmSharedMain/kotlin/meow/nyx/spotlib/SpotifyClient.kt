@@ -2,6 +2,8 @@ package meow.nyx.spotlib
 
 import com.metrolist.shared.network.ExpectedHttpFailureStatusCodes
 import com.metrolist.shared.network.TextResponse
+import com.metrolist.shared.playlistimport.ImportErrorKey
+import com.metrolist.shared.playlistimport.ImportException
 import io.ktor.client.HttpClient
 import io.ktor.client.request.headers
 import io.ktor.client.request.setBody
@@ -21,10 +23,15 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import java.io.IOException
 import java.time.Instant
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private const val PAGE_SIZE = 50
+private const val TRANSIENT_RETRIES = 3
+private val MAX_RETRY_AFTER = 60.seconds
+private val TRANSIENT_STATUS_CODES = setOf(429, 500, 502, 503, 504)
 private val OPEN_HOST = Url("https://open.spotify.com/")
 
 class SpotifyClient internal constructor(
@@ -88,13 +95,22 @@ class SpotifyClient internal constructor(
         operation: String,
         hash: String,
         variables: JsonObject,
+        acceptLanguage: String? = null,
     ): JsonObject =
         try {
-            query(operation, hash, variables, 256 * 1024, rateLimitRetries = 0, suppressSessionExpired = true)
+            query(
+                operation,
+                hash,
+                variables,
+                256 * 1024,
+                transientRetries = 0,
+                suppressSessionExpired = true,
+                acceptLanguage = acceptLanguage,
+            )
         } catch (error: SpotifySessionExpiredException) {
             if (!currentSession.hasLoginCookie && !config.allowAnonymous) throw error
             attachSession(currentSession.copy(accessToken = null, clientToken = null))
-            query(operation, hash, variables, 256 * 1024, rateLimitRetries = 0)
+            query(operation, hash, variables, 256 * 1024, transientRetries = 0, acceptLanguage = acceptLanguage)
         }
 
     suspend fun query(
@@ -102,8 +118,9 @@ class SpotifyClient internal constructor(
         hash: String,
         variables: JsonObject,
         maxResponseBytes: Int = 2 * 1024 * 1024,
-        rateLimitRetries: Int = 2,
+        transientRetries: Int = TRANSIENT_RETRIES,
         suppressSessionExpired: Boolean = false,
+        acceptLanguage: String? = null,
     ): JsonObject {
         val body =
             buildJsonObject {
@@ -124,7 +141,7 @@ class SpotifyClient internal constructor(
             }
 
         suspend fun postQuery(
-            suppressRateLimit: Boolean,
+            willRetry: Boolean,
             suppressSessionExpired: Boolean,
         ): TextResponse {
             ensureAuth()
@@ -133,12 +150,13 @@ class SpotifyClient internal constructor(
             return api.post(Queries.PATHFINDER_URL, maxResponseBytes) {
                 val expectedStatusCodes =
                     buildSet {
-                        if (suppressRateLimit) add(429)
+                        if (willRetry) addAll(TRANSIENT_STATUS_CODES)
                         if (suppressSessionExpired) add(401)
                     }
                 if (expectedStatusCodes.isNotEmpty()) attributes.put(ExpectedHttpFailureStatusCodes, expectedStatusCodes)
                 headers {
                     append(HttpHeaders.Accept, "application/json")
+                    acceptLanguage?.let { append(HttpHeaders.AcceptLanguage, it) }
                     append(HttpHeaders.ContentType, "application/json;charset=UTF-8")
                     append(HttpHeaders.Origin, "https://open.spotify.com")
                     append(HttpHeaders.Referrer, "https://open.spotify.com/")
@@ -151,15 +169,29 @@ class SpotifyClient internal constructor(
                 setBody(json.encodeToString(JsonObject.serializer(), body))
             }
         }
-        var retries = 0
-        var response = postQuery(suppressRateLimit = rateLimitRetries > 0, suppressSessionExpired = suppressSessionExpired)
-        while (response.status.value == 429 && retries++ < rateLimitRetries) {
-            val retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull()?.takeIf { it >= 0 } ?: 2L
-            delay(retryAfterSeconds.seconds)
-            response = postQuery(suppressRateLimit = retries < rateLimitRetries, suppressSessionExpired = suppressSessionExpired)
+        var attempt = 0
+        var response: TextResponse
+        var failureLogged: Boolean
+        while (true) {
+            val canRetry = attempt < transientRetries
+            val backoff = (2 shl attempt).seconds
+            attempt++
+            try {
+                response = postQuery(willRetry = canRetry, suppressSessionExpired = suppressSessionExpired)
+            } catch (error: IOException) {
+                if (!canRetry) throw error
+                delay(backoff)
+                continue
+            }
+            failureLogged = !canRetry || response.status.value !in TRANSIENT_STATUS_CODES
+            if (failureLogged) break
+            val wait = response.retryAfter() ?: backoff
+            // Spotify can ask for hours. Fail this request instead of stalling the whole import.
+            if (wait > MAX_RETRY_AFTER) break
+            delay(wait)
         }
         if (response.status.value == 429) {
-            throw SpotifyException("$operation: Spotify rate limited", httpFailureLogged = true)
+            throw SpotifyException("$operation: Spotify rate limited", httpFailureLogged = failureLogged)
         }
         if (response.status.value == 401) {
             throw SpotifySessionExpiredException(
@@ -168,7 +200,7 @@ class SpotifyClient internal constructor(
             )
         }
         if (response.status.value >= 400) {
-            throw SpotifyException("$operation: HTTP ${response.status.value}", httpFailureLogged = true)
+            throw SpotifyException("$operation: HTTP ${response.status.value}", httpFailureLogged = failureLogged)
         }
         val data =
             json
@@ -215,13 +247,9 @@ class SpotifyClient internal constructor(
         uri: String,
         maxTracks: Int = Int.MAX_VALUE,
         onProgress: ((loaded: Int, total: Int) -> Unit)? = null,
-    ): List<TrackItem> {
-        require(maxTracks >= 0) { "maxTracks must not be negative" }
-        if (maxTracks == 0) return emptyList()
-        val output = ArrayList<TrackItem>()
-        var offset = 0
-        while (true) {
-            val page =
+    ): List<TrackItem> =
+        allTracks(maxTracks, onProgress) { offset ->
+            parsePlaylistContentsPage(
                 query(
                     "fetchPlaylistContents",
                     Queries.PLAYLIST_CONTENTS_HASH,
@@ -231,26 +259,16 @@ class SpotifyClient internal constructor(
                         put("limit", PAGE_SIZE)
                         put("includeEpisodeContentRatingsV2", true)
                     },
-                )
-            val (items, total) = parsePlaylistContentsPage(page)
-            output.addAll(items)
-            onProgress?.invoke(output.size.coerceAtMost(maxTracks), total)
-            offset += PAGE_SIZE
-            if (items.isEmpty() || total <= 0 || output.size >= total || output.size >= maxTracks) break
+                ),
+            )
         }
-        return reindex(output.take(maxTracks))
-    }
 
     suspend fun likedSongs(
         maxTracks: Int = Int.MAX_VALUE,
         onProgress: ((loaded: Int, total: Int) -> Unit)? = null,
-    ): List<TrackItem> {
-        require(maxTracks >= 0) { "maxTracks must not be negative" }
-        if (maxTracks == 0) return emptyList()
-        val output = ArrayList<TrackItem>()
-        var offset = 0
-        while (true) {
-            val page =
+    ): List<TrackItem> =
+        allTracks(maxTracks, onProgress) { offset ->
+            parseLikedSongsPage(
                 query(
                     "fetchLibraryTracks",
                     Queries.LIBRARY_TRACKS_HASH,
@@ -258,12 +276,27 @@ class SpotifyClient internal constructor(
                         put("offset", offset)
                         put("limit", PAGE_SIZE)
                     },
-                )
-            val (items, total) = parseLikedSongsPage(page)
-            output.addAll(items)
-            onProgress?.invoke(output.size.coerceAtMost(maxTracks), total)
-            offset += PAGE_SIZE
-            if (items.isEmpty() || total <= 0 || output.size >= total || output.size >= maxTracks) break
+                ),
+            )
+        }
+
+    /** Fails when Spotify stops before its own total, because a shortened list would look like a complete playlist. */
+    private suspend fun allTracks(
+        maxTracks: Int,
+        onProgress: ((loaded: Int, total: Int) -> Unit)?,
+        loadPage: suspend (offset: Int) -> TrackPage,
+    ): List<TrackItem> {
+        require(maxTracks >= 0) { "maxTracks must not be negative" }
+        if (maxTracks == 0) return emptyList()
+        val output = ArrayList<TrackItem>()
+        var offset = 0
+        while (true) {
+            val page = loadPage(offset)
+            output.addAll(page.tracks)
+            onProgress?.invoke(output.size.coerceAtMost(maxTracks), page.total)
+            offset += page.received
+            if (offset >= page.total || output.size >= maxTracks) break
+            if (page.received == 0) throw ImportException(ImportErrorKey.IncompleteSource)
         }
         return reindex(output.take(maxTracks))
     }
@@ -321,6 +354,8 @@ class SpotifyClient internal constructor(
             put("folderUri", folderUri?.let(::JsonPrimitive) ?: JsonNull)
             put("includeFoldersWhenFlattening", true)
         }
+
+    private fun TextResponse.retryAfter(): Duration? = headers[HttpHeaders.RetryAfter]?.toLongOrNull()?.takeIf { it >= 0 }?.seconds
 
     private fun reindex(tracks: List<TrackItem>): List<TrackItem> = tracks.mapIndexed { index, track -> track.copy(position = index + 1) }
 }

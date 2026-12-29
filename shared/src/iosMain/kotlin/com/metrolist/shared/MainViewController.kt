@@ -38,9 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import coil3.ImageLoader
-import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.annotation.ExperimentalCoilApi
+import coil3.memory.MemoryCache
 import coil3.network.DeDupeConcurrentRequestStrategy
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import com.metrolist.shared.backup.BackupArchiveLimits
@@ -58,6 +58,9 @@ import com.metrolist.shared.discord.IosDiscordPresenceEffect
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.back
 import com.metrolist.shared.generated.resources.backup_filename_prefix
+import com.metrolist.shared.generated.resources.crash_continue
+import com.metrolist.shared.generated.resources.crash_description_continue
+import com.metrolist.shared.generated.resources.crash_share_logs
 import com.metrolist.shared.generated.resources.import_playlist
 import com.metrolist.shared.generated.resources.playlist_imports_title
 import com.metrolist.shared.listentogether.IosListenTogetherPlayback
@@ -68,7 +71,10 @@ import com.metrolist.shared.listentogether.ListenTogetherPresentationText
 import com.metrolist.shared.listentogether.ListenTogetherTrackResolver
 import com.metrolist.shared.listentogether.toSongItem
 import com.metrolist.shared.model.canEdit
+import com.metrolist.shared.musiclink.PendingPlaylistImport
+import com.metrolist.shared.network.OfflineModeGuard
 import com.metrolist.shared.network.createHttpClient
+import com.metrolist.shared.playback.IosMemoryPressure
 import com.metrolist.shared.playback.IosPlaybackController
 import com.metrolist.shared.playback.IosPlayerPlatformServices
 import com.metrolist.shared.playback.MusicPlayer
@@ -89,16 +95,23 @@ import com.metrolist.shared.state.closestContentCountry
 import com.metrolist.shared.state.contentCountryCodes
 import com.metrolist.shared.storage.IosAudioDownloadManager
 import com.metrolist.shared.storage.ResizableImageDiskCache
+import com.metrolist.shared.ui.IosDisplayRegionsHost
 import com.metrolist.shared.ui.crash.CrashLogsScreen
+import com.metrolist.shared.ui.crash.CrashScreen
+import com.metrolist.shared.ui.crash.CrashTheme
 import com.metrolist.shared.ui.listentogether.listenTogetherPresentationMessages
 import com.metrolist.shared.ui.mobile.IosLoginScreen
 import com.metrolist.shared.ui.mobile.MobileApp
+import com.metrolist.shared.ui.mobile.exportIosPlaylist
 import com.metrolist.shared.ui.mobile.iosLyricsShareAction
 import com.metrolist.shared.ui.mobile.pickIosPlaylistCover
+import com.metrolist.shared.ui.mobile.rememberIosLyricsFilePicker
 import com.metrolist.shared.ui.mobile.rememberVoiceOverEnabled
 import com.metrolist.shared.ui.onboarding.IosOnboarding
 import com.metrolist.shared.ui.settings.BackupRestorePage
 import com.metrolist.shared.ui.settings.BackupRestoreStatus
+import com.metrolist.shared.ui.settings.IosAppIconSyncEffect
+import com.metrolist.shared.ui.settings.IosAppearanceProvider
 import com.metrolist.shared.ui.settings.IosNativeFiles
 import com.metrolist.shared.ui.settings.IosPlaylistImportSettings
 import com.metrolist.shared.ui.settings.IosStorageSettingsPage
@@ -109,15 +122,18 @@ import com.metrolist.shared.ui.settings.SettingsPageId
 import com.metrolist.shared.ui.theme.IosDensityProvider
 import com.metrolist.shared.ui.theme.MetrolistTheme
 import com.metrolist.shared.ui.theme.parseThemeSeedColor
+import com.metrolist.shared.ui.utils.FilteredSkiaImageDecoder
 import com.metrolist.shared.update.IosUpdateNotice
 import com.metrolist.shared.utils.ArtworkSizingInterceptor
 import com.metrolist.shared.utils.Logger
 import com.metrolist.shared.utils.formatHistoryMonth
 import com.metrolist.shared.utils.isCrashReportingAvailable
-import com.metrolist.shared.widget.IosNowPlayingWidget
+import com.metrolist.shared.widget.IosWidgets
 import com.metrolist.shared.youtube.playback.IosPageBoundTokenHost
 import com.metrolist.shared.youtube.playback.IosPlaybackNetworkMonitor
 import com.metrolist.shared.youtube.playback.StreamResolver
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.darwin.Darwin
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -150,6 +166,7 @@ import platform.Foundation.NSLocaleCountryCode
 import platform.Foundation.NSLocaleIdentifier
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
+import platform.Foundation.NSProcessInfo
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
@@ -178,7 +195,12 @@ fun handleOpenUrl(url: String) {
 
 @Composable
 fun MetrolistIOSApp() {
-    IosDensityProvider { MetrolistIOSContent() }
+    IosDisplayRegionsHost {
+        IosDensityProvider {
+            // The app resolves strings before MobileApp installs its theme.
+            IosAppearanceProvider { MetrolistIOSContent() }
+        }
+    }
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -235,10 +257,12 @@ private fun MetrolistIOSContent() {
                 musicVideoResolver = koin.get(),
             )
         }
-    IosDiscordPresenceEffect(playbackController.state, player.playbackSpeed, playbackController.externalReportingEnabled)
-    DisposableEffect(playbackController, player, appScope) {
-        IosNowPlayingWidget.bind(playbackController, player, appScope)
-        onDispose { IosNowPlayingWidget.unbind() }
+    IosDiscordPresenceEffect(playbackController.state, player.playbackSpeed, playbackController.externalReportingEnabled) {
+        playbackController.guestLocked
+    }
+    DisposableEffect(playbackController, player, database, appScope) {
+        IosWidgets.bind(playbackController, player, database, appScope)
+        onDispose { IosWidgets.unbind() }
     }
     val listenTogetherClient = remember(appScope) { createHttpClient() }
     val listenTogetherMessages by rememberUpdatedState(listenTogetherPresentationMessages())
@@ -291,7 +315,14 @@ private fun MetrolistIOSContent() {
                 playbackController.bindDeviceConnect(manager.remote)
             }
         }
-    LaunchedEffect(deviceConnectManager) { deviceConnectManager.restoreIfEnabled(Unit) }
+    val credentialsPending = Settings.shared.credentialsPending
+    val credentialsPendingAtCreation = remember(listenTogetherManager) { credentialsPending }
+    LaunchedEffect(deviceConnectManager, listenTogetherManager, credentialsPending) {
+        if (credentialsPending) return@LaunchedEffect
+        if (credentialsPendingAtCreation) listenTogetherManager.restoreAfterCredentialRecovery()
+        deviceConnectManager.restoreIfEnabled(Unit)
+        deviceConnectManager.refreshPairingState()
+    }
     LaunchedEffect(deviceConnectManager, listenTogetherManager) {
         combine(
             listenTogetherManager.isInRoom,
@@ -309,6 +340,8 @@ private fun MetrolistIOSContent() {
     var backupBusy by remember { mutableStateOf(false) }
     var foreignImportStatus by remember { mutableStateOf<String?>(null) }
     var showPlaylistImporter by rememberSaveable { mutableStateOf(false) }
+    val pendingPlaylistLink by PendingPlaylistImport.url.collectAsState()
+    LaunchedEffect(pendingPlaylistLink) { if (pendingPlaylistLink != null) showPlaylistImporter = true }
     val storageUsage by downloadManager.storageUsageUpdates.collectAsState()
     val cleanupSession by rememberUpdatedState {
         if (!sessionClosed) {
@@ -546,6 +579,7 @@ private fun MetrolistIOSContent() {
                 }
             }
         } else if (showMobileApp) {
+            IosAppIconSyncEffect()
             LifecycleResumeEffect(player) {
                 player.setUiObserving(true)
                 appScope.launch {
@@ -558,9 +592,14 @@ private fun MetrolistIOSContent() {
             DisposableEffect(Unit) {
                 onDispose { latestPendingDispose?.complete(Unit) }
             }
+            val playerServices = remember(presenter) { IosPlayerPlatformServices(presenter) }
+            DisposableEffect(playerServices) {
+                onDispose { playerServices.release() }
+            }
             key(appGeneration) {
                 MobileApp(
                     onExportStatistics = { IosNativeFiles.shareImage(presenter, it) },
+                    onExportPlaylist = { title, format, songs -> exportIosPlaylist(presenter, title, format, songs) },
                     onPickPlaylistCover = { pickIosPlaylistCover(presenter) },
                     onSavePlaylistCover = { playlist, bytes, uploadToYouTube ->
                         try {
@@ -596,7 +635,7 @@ private fun MetrolistIOSContent() {
                                                 removeFromYouTube = false,
                                             ).getOrThrow()
                                     } else {
-                                        setStoredPlaylistCover(database, repository, playlist.id, path, playlist).getOrThrow()
+                                        setStoredPlaylistCover(database, playlist.id, path, playlist).getOrThrow()
                                     }
                                 }
                             }
@@ -612,8 +651,9 @@ private fun MetrolistIOSContent() {
                     playbackController = playbackController,
                     listenTogetherManager = listenTogetherManager,
                     deviceConnectManager = deviceConnectManager,
-                    playerServices = remember(presenter) { IosPlayerPlatformServices(presenter) },
+                    playerServices = playerServices,
                     lyricsShareAction = { iosLyricsShareAction(it, presenter) },
+                    lyricsFilePicker = { onPicked -> rememberIosLyricsFilePicker(presenter, onPicked) },
                     touchExplorationEnabled = rememberVoiceOverEnabled(),
                     resolveAndPlayVideo = playbackController::resolveAndPlayVideo,
                     systemLanguage = systemLocale.first,
@@ -729,16 +769,31 @@ fun MainViewController(): UIViewController {
     if (IosCrashRecovery.hasPendingReport) {
         return ComposeUIViewController {
             val presenter = LocalUIViewController.current
+            val report = remember { IosCrashRecovery.pendingReport() }
             var showingReport by remember { mutableStateOf(true) }
+            var showingLogs by remember { mutableStateOf(false) }
+            val share = { text: String -> IosNativeFiles.shareText(presenter, text) }
             if (showingReport) {
-                MaterialTheme {
-                    CrashLogsScreen(IosCrashRecovery, onClose = {
-                        IosCrashRecovery.acknowledge()
-                        MetrolistPlatform.initialize()
-                        notifyIosAutomaticBackupSettingsChanged()
-                        configureIosImageLoader()
-                        showingReport = false
-                    }, onShare = { IosNativeFiles.shareText(presenter, it) })
+                CrashTheme {
+                    if (showingLogs) {
+                        CrashLogsScreen(IosCrashRecovery, onClose = { showingLogs = false }, onShare = share)
+                    } else {
+                        CrashScreen(
+                            report = report,
+                            description = stringResource(Res.string.crash_description_continue),
+                            continueLabel = stringResource(Res.string.crash_continue),
+                            shareLabel = stringResource(Res.string.crash_share_logs),
+                            onContinue = {
+                                IosCrashRecovery.acknowledge()
+                                MetrolistPlatform.initialize()
+                                notifyIosAutomaticBackupSettingsChanged()
+                                configureIosImageLoader()
+                                showingReport = false
+                            },
+                            onShare = share,
+                            onLogs = { showingLogs = true },
+                        )
+                    }
                 }
             } else {
                 MetrolistIOSApp()
@@ -749,7 +804,14 @@ fun MainViewController(): UIViewController {
     return ComposeUIViewController { MetrolistIOSApp() }
 }
 
+private const val IOS_MIN_IMAGE_MEMORY_CACHE_BYTES = 16L * 1024L * 1024L
+private const val IOS_MAX_IMAGE_MEMORY_CACHE_BYTES = 48L * 1024L * 1024L
 private var imageMemoryWarningObserver: NSObjectProtocol? = null
+
+internal fun iosImageMemoryCacheBytes(physicalMemoryBytes: ULong): Long =
+    (physicalMemoryBytes / 128uL)
+        .coerceIn(IOS_MIN_IMAGE_MEMORY_CACHE_BYTES.toULong(), IOS_MAX_IMAGE_MEMORY_CACHE_BYTES.toULong())
+        .toLong()
 
 @OptIn(ExperimentalCoilApi::class)
 internal fun configureIosImageLoader() {
@@ -760,7 +822,7 @@ internal fun configureIosImageLoader() {
                 `object` = null,
                 queue = NSOperationQueue.mainQueue,
             ) {
-                SingletonImageLoader.get(PlatformContext.INSTANCE).memoryCache?.clear()
+                IosMemoryPressure.onMemoryWarning()
             }
     }
     SingletonImageLoader.setSafe { context ->
@@ -771,7 +833,18 @@ internal fun configureIosImageLoader() {
                 .components {
                     add(IosPlaylistCoverMapper())
                     add(ArtworkSizingInterceptor { imageLoader })
-                    add(KtorNetworkFetcherFactory(concurrentRequestStrategy = { DeDupeConcurrentRequestStrategy() }))
+                    add(FilteredSkiaImageDecoder.Factory())
+                    add(
+                        KtorNetworkFetcherFactory(
+                            httpClient = { artworkHttpClient },
+                            concurrentRequestStrategy = { DeDupeConcurrentRequestStrategy() },
+                        ),
+                    )
+                }.memoryCache {
+                    MemoryCache
+                        .Builder()
+                        .maxSizeBytes(iosImageMemoryCacheBytes(NSProcessInfo.processInfo.physicalMemory))
+                        .build()
                 }.diskCache {
                     ResizableImageDiskCache(
                         requireNotNull(
@@ -784,3 +857,5 @@ internal fun configureIosImageLoader() {
         imageLoader
     }
 }
+
+private val artworkHttpClient by lazy { HttpClient(Darwin) { install(OfflineModeGuard) } }

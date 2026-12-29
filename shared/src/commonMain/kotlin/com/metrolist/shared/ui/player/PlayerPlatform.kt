@@ -11,11 +11,13 @@ import com.metrolist.shared.api.artwork.CanvasContentSource
 import com.metrolist.shared.api.artwork.YouTubeCanvasClip
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.ui.components.PlayerMenuAction
+import com.metrolist.shared.ui.settings.SettingsPageId
 import com.metrolist.shared.viewmodels.PlayerViewModel
 import com.metrolist.shared.youtube.playback.PlaybackResource
 
 data class PlayerArtworkCrossfade(
     val nextArtworkUrl: String? = null,
+    val isMix: Boolean = false,
     val progressProvider: () -> Float = { 0f },
 ) {
     val progress: Float get() = progressProvider()
@@ -23,7 +25,6 @@ data class PlayerArtworkCrossfade(
 
 @Stable
 interface PlayerPlatform {
-    val supportsPictureInPicture: Boolean
     val supportsVideoPlayback: Boolean
     val supportsCasting: Boolean
 
@@ -48,16 +49,15 @@ interface PlayerPlatform {
     @Composable
     fun rememberCastDialogLauncher(onShowCastDialog: () -> Unit): () -> Unit
 
+    /** Whether hiding the system bars removes them, so the immersive player may lay out as if they were gone. */
+    @Composable
+    fun canHideSystemBars(): Boolean = false
+
     @Composable
     fun PlayerWindowEffects(
         hideSystemBars: Boolean,
         lockLandscape: Boolean,
         lightStatusBars: Boolean?,
-    )
-
-    fun enterPictureInPicture(
-        isPlaying: Boolean,
-        hasVideo: Boolean,
     )
 
     @Composable
@@ -66,9 +66,7 @@ interface PlayerPlatform {
         cornerRadius: Dp,
         fillContainer: Boolean,
         showControls: Boolean,
-        useSurfaceView: Boolean,
         onFullscreenClick: (() -> Unit)?,
-        onPiPClick: (() -> Unit)?,
         showPlaceholder: Boolean = true,
     )
 
@@ -80,6 +78,7 @@ interface PlayerPlatform {
         cacheKey: String?,
         videoBytes: ByteArray?,
         clips: List<YouTubeCanvasClip>,
+        cropLetterbox: Boolean,
         playing: Boolean,
         onError: (() -> Unit)?,
         onReadyChanged: ((Boolean) -> Unit)?,
@@ -90,6 +89,7 @@ interface PlayerPlatform {
     @Composable
     fun PlayerMenu(
         viewModel: PlayerViewModel,
+        hasSleepTimerButton: Boolean,
         onDismiss: () -> Unit,
         onNavigateToAlbum: (String) -> Unit,
         onNavigateToArtist: (String) -> Unit,
@@ -107,12 +107,16 @@ interface PlayerPlatform {
     @Composable
     fun lyricsShareAction(viewModel: PlayerViewModel): ((String) -> Unit)? = null
 
+    /** The returned function opens the file picker. [onPicked] gets null for a file that cannot be read, and no call on cancel. */
+    @Composable
+    fun rememberLyricsFilePicker(onPicked: (ByteArray?) -> Unit): () -> Unit
+
     @Composable
     fun LyricsMenu(
         viewModel: PlayerViewModel,
         onDismiss: () -> Unit,
         onShowLyricsOffset: () -> Unit,
-        onOpenLyricsSettings: () -> Unit,
+        onOpenLyricsSettings: (SettingsPageId) -> Unit,
     )
 
     @Composable
@@ -124,8 +128,6 @@ interface PlayerPlatform {
     @Composable
     fun ModalSheet(
         onDismissRequest: () -> Unit,
-        sheetMaxWidth: Dp,
-        dragHandle: @Composable () -> Unit,
         content: @Composable ColumnScope.() -> Unit,
     )
 
@@ -141,7 +143,6 @@ interface PlayerPlatform {
     @Composable
     fun QueueMenu(
         song: SongItem,
-        durationText: String?,
         isLiked: Boolean,
         onDismiss: () -> Unit,
         onRemoveFromQueue: (() -> Unit)?,
@@ -174,6 +175,7 @@ internal fun AnimatedCoverVideo(
     cacheKey: String? = null,
     videoBytes: ByteArray? = null,
     clips: List<YouTubeCanvasClip> = emptyList(),
+    cropLetterbox: Boolean = false,
     playing: Boolean = true,
     onError: (() -> Unit)? = null,
     onReadyChanged: ((Boolean) -> Unit)? = null,
@@ -186,6 +188,7 @@ internal fun AnimatedCoverVideo(
         cacheKey = cacheKey,
         videoBytes = videoBytes,
         clips = clips,
+        cropLetterbox = cropLetterbox,
         playing = playing && LocalPlayerContentActive.current,
         onError = onError,
         onReadyChanged = onReadyChanged,

@@ -25,7 +25,7 @@ internal fun List<SettingsGroupRegistration>.prioritized(page: SettingsPageId): 
             }
 
             SettingsPageId.CONTENT -> {
-                listOf("youtubeAccount", "localization", "filtering", "homeSections", "autoPlaylists", "artistSources")
+                listOf("youtubeAccount", "localization", "network", "filtering", "homeSections", "autoPlaylists", "artistSources")
             }
 
             SettingsPageId.PRIVACY -> {
@@ -73,6 +73,7 @@ internal fun List<SettingsGroupRegistration>.prioritized(page: SettingsPageId): 
                         "showLibraryTab",
                         "slimNavigation",
                         "forceBottomNavBar",
+                        "editSidebar",
                         "voiceSearch",
                     )
                 }
@@ -80,13 +81,17 @@ internal fun List<SettingsGroupRegistration>.prioritized(page: SettingsPageId): 
                 SettingsPageId.PLAYER to "audio" -> {
                     listOf(
                         "audioQuality",
+                        "musicVideoQuality",
+                        "audioOutputDevice",
                         "seekDuration",
+                        "seekExtraSeconds",
                         "playbackSpeed",
                         "sponsorBlockEnabled",
                         "skipSilence",
                         "skipSilenceInstant",
                         "autoSkipOnError",
                         "keepPausedOnSongChange",
+                        "playAlongsideOtherApps",
                         "playbackPitch",
                         "varispeed",
                         "audioTrackPlaybackParams",
@@ -99,11 +104,13 @@ internal fun List<SettingsGroupRegistration>.prioritized(page: SettingsPageId): 
                         "classicRecommendations",
                         "autoDownloadOnLike",
                         "autoDownloadSavedCollections",
+                        "autoDownloadPlaylistAdditions",
                         "persistentQueue",
                         "resumeOnOpenMode",
                         "rememberShuffleRepeat",
                         "persistentShuffle",
                         "legacyShuffle",
+                        "addToQueueBeforeUpcoming",
                         "preventDuplicates",
                     )
                 }
@@ -119,7 +126,9 @@ internal fun List<SettingsGroupRegistration>.prioritized(page: SettingsPageId): 
                         "hideNonMusicalVideos",
                         "hidePodcasts",
                         "hidePlaylistRecommendations",
+                        "hideHomeGenreChips",
                         "blockAiArtists",
+                        "skipSoundProofArtists",
                         "hideShortSongs",
                         "minimumDuration",
                         "explicitOnly",
@@ -171,9 +180,9 @@ internal fun List<SettingsGroupRegistration>.prioritized(page: SettingsPageId): 
                         "monochromePlayerControls",
                         "immersivePlayer",
                         "showPlayerCastButton",
+                        "showPlayerCollapseButton",
                         "musicVideoPlaybackEnabled",
                         "showPlayerVideoButton",
-                        "musicVideoQuality",
                     )
                 }
 

@@ -24,15 +24,20 @@ import com.metrolist.innertubex.extraction.StreamResolveException
 import com.metrolist.innertubex.sabr.SabrProtocolException
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.network.OfflineModeException
 import com.metrolist.shared.playback.IncompleteAudioDownloadException
 import com.metrolist.shared.playback.findPlaybackHttpStatusCode
+import com.metrolist.shared.playback.playbackAudioQuality
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.storage.DownloadedPlaylists
+import com.metrolist.shared.storage.PlaylistDownloadBatch
+import com.metrolist.shared.storage.PlaylistSubscription
 import com.metrolist.shared.storage.trackedDownloadPlaylistId
 import com.metrolist.shared.youtube.extraction.models.toContentHints
 import com.metrolist.shared.youtube.playback.PlaybackEventKind
 import com.metrolist.shared.youtube.playback.PlaybackEventLog
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import com.metrolist.shared.youtube.playback.PlaybackResource
 import com.metrolist.shared.youtube.playback.WebPoTokenHealth
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -85,6 +90,20 @@ class SongDownloadManager(
 
     private fun readQueue(): List<DownloadRequest> = requestState.value
 
+    // Queued songs that need the internet while offline mode blocks it. Songs in the cache still download from there.
+    private val waitingForInternet = mutableSetOf<String>()
+
+    init {
+        workerScope.launch {
+            PlaybackNetworkStateStore.blocked.collect { blocked ->
+                if (blocked) return@collect
+                val waited =
+                    synchronized(queueLock) { waitingForInternet.isNotEmpty().also { waitingForInternet.clear() } }
+                if (waited && hasRunnableDownloads()) DownloadService.start(context)
+            }
+        }
+    }
+
     fun hasNotificationPermission(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -125,7 +144,7 @@ class SongDownloadManager(
         workerScope.launch {
             queueRestored.await()
             synchronized(queueLock) {
-                cancellationRevision++
+                // Automatic batches skip this song's CANCELLED entry. Only Cancel all invalidates the batch.
                 writeQueue(cancelDownloadQueue(readQueue(), song))
                 activeDownloads[song.id]?.control?.cancel()
             }
@@ -173,10 +192,13 @@ class SongDownloadManager(
     suspend fun downloadMissing(
         songs: List<SongItem>,
         playlistId: String,
-    ): Int = enqueueMissingTracked(songs, playlistId, synchronized(queueLock) { cancellationRevision })
+    ): Int {
+        val subscription = DownloadedPlaylists.subscription(playlistId) ?: return 0
+        return enqueueMissingTracked(songs, subscription, synchronized(queueLock) { cancellationRevision })
+    }
 
     fun observeTrackedPlaylists(scope: CoroutineScope) {
-        DownloadedPlaylists.observe(scope, database) { id, songs -> downloadMissing(songs, id) }
+        DownloadedPlaylists.observe(scope, database) { beginPlaylistDownloadBatch() }
     }
 
     fun trackPlaylist(playlistId: String) = synchronized(queueLock) { DownloadedPlaylists.track(playlistId) }
@@ -201,22 +223,23 @@ class SongDownloadManager(
             showAggregateNotification(force = true)
         }
 
+    private fun beginPlaylistDownloadBatch(): PlaylistDownloadBatch {
+        val revision = synchronized(queueLock) { cancellationRevision }
+        return { subscription, songs -> enqueueMissingTracked(songs, subscription, revision) }
+    }
+
     suspend fun syncTrackedPlaylists(): Boolean =
-        withContext(Dispatchers.IO) {
-            val revision = synchronized(queueLock) { cancellationRevision }
-            DownloadedPlaylists.sync(database) { id, songs -> enqueueMissingTracked(songs, id, revision) }
-        }
+        withContext(Dispatchers.IO) { DownloadedPlaylists.sync(database, beginPlaylistDownloadBatch()) }
 
     private suspend fun enqueueMissingTracked(
         songs: List<SongItem>,
-        playlistId: String,
+        subscription: PlaylistSubscription,
         revision: Long,
     ): Int =
         withContext(Dispatchers.IO) {
             val downloadedIds = audioCacheManager.downloadedIds(songs.map { it.id })
             val missing = pendingPlaylistDownloads(songs, downloadedIds)
-            val added =
-                enqueue(missing, trackedPlaylistId = trackedDownloadPlaylistId(playlistId) ?: return@withContext 0, syncRevision = revision)
+            val added = enqueue(missing, subscription = subscription, syncRevision = revision)
             if (added > 0) {
                 persistence.flush()
                 if (hasRunnableDownloads() && !DownloadService.start(context)) return@withContext 0
@@ -245,7 +268,7 @@ class SongDownloadManager(
 
     internal suspend fun hasRunnableDownloads(): Boolean {
         queueRestored.await()
-        return synchronized(queueLock) { readQueue().any { it.state.isRunnable } }
+        return synchronized(queueLock) { readQueue().any { it.state.isRunnable && it.song.id !in waitingForInternet } }
     }
 
     internal fun queuedRequests(): List<DownloadRequest> = synchronized(queueLock) { readQueue() }
@@ -256,7 +279,9 @@ class SongDownloadManager(
             val (request, task, previousTask) =
                 synchronized(queueLock) {
                     val next =
-                        readQueue().filter { it.state == DownloadQueueState.QUEUED }.minByOrNull { it.enqueuedAt }
+                        readQueue()
+                            .filter { it.state == DownloadQueueState.QUEUED && it.song.id !in waitingForInternet }
+                            .minByOrNull { it.enqueuedAt }
                             ?: return@withContext false
                     val task = DownloadTask(next.song.id, AudioDownloadControl())
                     val previousTask = activeDownloads.putIfAbsent(next.song.id, task)
@@ -297,6 +322,7 @@ class SongDownloadManager(
                     showAggregateNotification()
                 }
                 if (!downloadFromCache(song, task.control, onProgress)) {
+                    if (PlaybackNetworkStateStore.blocked.value) throw OfflineModeException()
                     downloadWithResourceRefresh(
                         resolve = { refresh -> withAudioDownloadControl(task.control) { resolve(song, refresh) } },
                         isCancelled = { task.control.isCancelled },
@@ -341,6 +367,13 @@ class SongDownloadManager(
                 // A cancelled resolver flight must not cancel the queue worker while its own job is still active.
                 currentCoroutineContext().ensureActive()
                 synchronized(queueLock) {
+                    if (!task.control.isCancelled && PlaybackNetworkStateStore.blocked.value) {
+                        waitingForInternet += song.id
+                        updateRequestLocked(song.id) {
+                            it.copy(state = DownloadQueueState.QUEUED, updatedAt = System.currentTimeMillis())
+                        }
+                        return@withContext true
+                    }
                     if (!task.control.isCancelled) {
                         updateRequestLocked(song.id) {
                             it.copy(
@@ -426,15 +459,17 @@ class SongDownloadManager(
 
     private suspend fun enqueue(
         songs: List<SongItem>,
-        trackedPlaylistId: String? = null,
+        manualPlaylistId: String? = null,
+        subscription: PlaylistSubscription? = null,
         syncRevision: Long? = null,
     ): Int {
         queueRestored.await()
         if (songs.isEmpty()) return 0
         val added =
             synchronized(queueLock) {
-                if (trackedPlaylistId != null && trackedPlaylistId !in readTrackedPlaylistIds()) return 0
-                if (syncRevision != null && syncRevision != cancellationRevision) return 0
+                if (manualPlaylistId != null && manualPlaylistId !in readTrackedPlaylistIds()) return 0
+                if (subscription != null && (syncRevision != cancellationRevision || !subscription.isActive)) return 0
+                val trackedPlaylistId = subscription?.id ?: manualPlaylistId
                 val retained = prepareDownloadBatch(readQueue())
                 val merged =
                     mergeDownloadQueue(retained, songs, System.currentTimeMillis(), trackedPlaylistId, syncing = syncRevision != null)
@@ -473,7 +508,7 @@ class SongDownloadManager(
     ) {
         val queue = readQueue()
         val updated = updateDownloadQueue(queue, songId, transform)
-        if (updated !== queue) writeQueue(updated)
+        if (updated !== queue) writeQueue(updated, notifyCompletion = true)
     }
 
     private fun restoreQueue(): List<DownloadRequest> =
@@ -487,10 +522,14 @@ class SongDownloadManager(
             emptyList()
         }
 
-    private fun writeQueue(requests: List<DownloadRequest>) {
+    private fun writeQueue(
+        requests: List<DownloadRequest>,
+        notifyCompletion: Boolean = false,
+    ) {
         requestState.value = requests
         persistence.submit(requests)
-        updateCompletionNotification(requests)
+        val summary = downloadCompletionSummary(requests)
+        if (summary == null || notifyCompletion) updateCompletionNotification(summary)
         if (isDownloadQueuePaused(requests)) {
             notify(PAUSED_NOTIFICATION_ID, aggregateNotification())
         } else {
@@ -573,7 +612,7 @@ class SongDownloadManager(
             .addAction(
                 R.drawable.ic_notification_close,
                 context.getString(R.string.download_cancel_all),
-                actionPendingIntent(ACTION_CANCEL_ALL),
+                cancelAllPendingIntent(),
             ).build()
     }
 
@@ -581,11 +620,11 @@ class SongDownloadManager(
         val now = System.currentTimeMillis()
         if (!force && now - lastNotificationAt < NOTIFICATION_THROTTLE_MS) return
         lastNotificationAt = now
-        if (queuedRequests().any { it.state.isRunnable }) notify(NOTIFICATION_ID, aggregateNotification())
+        val active = synchronized(queueLock) { readQueue().any { it.state.isRunnable && it.song.id !in waitingForInternet } }
+        if (active) notify(NOTIFICATION_ID, aggregateNotification())
     }
 
-    private fun updateCompletionNotification(requests: List<DownloadRequest>) {
-        val summary = downloadCompletionSummary(requests)
+    private fun updateCompletionNotification(summary: Pair<Int, Int>?) {
         if (summary == null) {
             NotificationManagerCompat.from(context).cancel(COMPLETION_NOTIFICATION_ID)
             return
@@ -635,6 +674,15 @@ class SongDownloadManager(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+    // Opens the downloads queue with the same confirmation dialog as its Cancel all button.
+    private fun cancelAllPendingIntent(): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            1,
+            Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_DOWNLOADS_CANCEL_ALL),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
     private fun actionPendingIntent(action: String): PendingIntent =
         PendingIntent.getBroadcast(
             context,
@@ -659,7 +707,6 @@ class SongDownloadManager(
         const val COMPLETION_CHANNEL_ID = "downloads_completed"
         const val ACTION_PAUSE_ALL = "com.metrolist.android.action.DOWNLOAD_PAUSE_ALL"
         const val ACTION_RESUME_ALL = "com.metrolist.android.action.DOWNLOAD_RESUME_ALL"
-        const val ACTION_CANCEL_ALL = "com.metrolist.android.action.DOWNLOAD_CANCEL_ALL"
         const val NOTIFICATION_ID = 19_999
         private const val COMPLETION_NOTIFICATION_ID = 20_000
         internal const val PAUSED_NOTIFICATION_ID = 20_001
@@ -903,7 +950,8 @@ internal fun downloadFailureCode(error: Throwable): DownloadFailureCode {
 
         causes.any {
             it is SocketException || it is SocketTimeoutException || it is UnknownHostException ||
-                it is HttpRequestTimeoutException || it is TimeoutCancellationException
+                it is HttpRequestTimeoutException || it is TimeoutCancellationException ||
+                (it is StreamResolveException && it.reason == StreamResolveException.Reason.NETWORK)
         } -> DownloadFailureCode.NETWORK
 
         causes.any {

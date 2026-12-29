@@ -2,20 +2,22 @@ Material 3 YouTube Music klient pro Android
 
 Funkce:
 
-- Bleskurychlé přehrávání YouTube Music bez přerušení
-- Podpora přihlášení do YouTube Music; i odhlášení uživatelé mohou aplikaci plně využívat
-- Design **Material 3 Expressive**
-- **Discord Rich Presence**, scrobblování přes **Last.fm a Listenbrainz**
-- **Žádné reklamy**, nikdy
-- Společný poslech s ostatními uživateli online v reálném čase
-- Streamování na zařízení **Google Cast**, F-Cast, SONOS a přes DLNA
-- Import záloh/playlistů z více než 29 jiných klientů a 6 různých služeb
-- Rozpoznávání hudby přes **Shazam**
-- Rychlý poskytovatel textů skladeb na míru, překlady textů a podpora převodu do latinky
-- Překlad do více než 15 jazyků
-- Podpora **přehrávání videí**
-- Rozsáhlé filtrování obsahu
-- **Canvas z Apple Music**, Spotify a YouTube Music
-- Výběr z několika typů přehrávačů, miniatur, mini přehrávačů a pozadí
-- Podpora vlastního písma a ikony aplikace
-- … a mnohem více!
+<ul>
+<li>Bleskurychlé přehrávání YouTube Music bez přerušení</li>
+<li>Podpora přihlášení do YouTube Music; i odhlášení uživatelé mohou aplikaci plně využívat</li>
+<li>Design <b>Material 3 Expressive</b></li>
+<li><b>Discord Rich Presence</b>, scrobblování přes <b>Last.fm a Listenbrainz</b></li>
+<li><b>Žádné reklamy</b>, nikdy</li>
+<li>Společný poslech s ostatními uživateli online v reálném čase</li>
+<li>Streamování na zařízení <b>Google Cast</b>, F-Cast, SONOS a přes DLNA</li>
+<li>Import záloh/playlistů z více než 29 jiných klientů a 6 různých služeb</li>
+<li>Rozpoznávání hudby přes <b>Shazam</b></li>
+<li>Rychlý poskytovatel textů skladeb na míru, překlady textů a podpora převodu do latinky</li>
+<li>Překlad do více než 15 jazyků</li>
+<li>Podpora <b>přehrávání videí</b></li>
+<li>Rozsáhlé filtrování obsahu</li>
+<li><b>Canvas z Apple Music</b>, Spotify a YouTube Music</li>
+<li>Výběr z několika typů přehrávačů, miniatur, mini přehrávačů a pozadí</li>
+<li>Podpora vlastního písma a ikony aplikace</li>
+<li>… a mnohem více!</li>
+</ul>

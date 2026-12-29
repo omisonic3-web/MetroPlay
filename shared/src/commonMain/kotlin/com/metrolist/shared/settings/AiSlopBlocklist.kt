@@ -28,6 +28,8 @@ object AiSlopBlocklist {
 
     private var entries: Set<String> = parse(Settings.shared.aiSlopBlocklistCache)
 
+    internal val activeEntries: Set<String> get() = if (Settings.shared.blockAiSlopArtists) entries else emptySet()
+
     suspend fun refresh(force: Boolean = false) {
         if (!Settings.shared.blockAiSlopArtists) return
         val now = Clock.System.now().toEpochMilliseconds()
@@ -66,10 +68,16 @@ object AiSlopBlocklist {
         if (!Settings.shared.blockAiSlopArtists || entries.isEmpty()) return false
         return when (item) {
             is SongItem -> (item.artists + item.canonicalArtists.orEmpty()).any { matches(it.id, it.name) }
+
             is AlbumItem -> item.artists.any { matches(it.id, it.name) }
+
             is ArtistItem -> matches(item.id, item.title)
+
             is EpisodeItem -> matches(item.author?.id, item.author?.name)
-            is PlaylistItem -> matches(null, item.author)
+
+            // The author is a display name, so the user's own name can equal a listed handle.
+            is PlaylistItem -> !item.isEditable && matches(null, item.author)
+
             else -> false
         }
     }

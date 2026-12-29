@@ -1,11 +1,7 @@
 MetroPlay is a modern music player with a Material 3 Expressive interface.
 
-- Play music from YouTube Music, with or without signing in
-- Organize your library, playlists, albums and artists
-- Lyrics, translations and synchronized playback
-- Background playback and customizable player experience
-- Cast music to supported speakers and devices
-- Import playlists and backups from supported services
-- No advertisements
+Play music from YouTube Music, with or without signing in. Organize your library, playlists, albums and artists. Enjoy lyrics, translations, synchronized playback and background listening with a customizable player experience.
+
+Cast music to supported speakers and devices, and import playlists and backups from supported services. Listen without advertisements.
 
 MetroPlay is an independent, community-maintained project and is not affiliated with YouTube or Google.
