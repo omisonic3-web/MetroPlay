@@ -7,7 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.metroplay.app.BuildConfig
-import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -22,7 +22,7 @@ data class MetroPlayRelease(
 
 object UpdateService {
     private const val RELEASE_API =
-        "https://api.github.com/repos/omisonic3-web/MetroPlay/releases/latest"
+        "https://api.github.com/repos/omisonic3-web/MetroPlay/releases?per_page=30"
 
     fun check(): MetroPlayRelease? {
         val connection = (URL(RELEASE_API).openConnection() as HttpURLConnection).apply {
@@ -32,8 +32,14 @@ object UpdateService {
             setRequestProperty("User-Agent", "MetroPlay-Android")
         }
         try {
-            val release = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            val version = release.optString("tag_name").removePrefix("v")
+            val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+            val release = (0 until releases.length())
+                .map { releases.getJSONObject(it) }
+                .firstOrNull {
+                    it.optString("tag_name").startsWith("metroplay-v") &&
+                        !it.optBoolean("draft") && !it.optBoolean("prerelease")
+                } ?: return null
+            val version = release.optString("tag_name").removePrefix("metroplay-v")
             val versionCode = Regex("""(?m)^MetroPlay-Version-Code:\s*(\d+)\s*$""")
                 .find(release.optString("body"))?.groupValues?.get(1)?.toLongOrNull()
                 ?: return null
