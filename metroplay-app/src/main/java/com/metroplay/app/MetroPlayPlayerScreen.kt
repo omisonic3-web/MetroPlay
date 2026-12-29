@@ -64,6 +64,7 @@ fun MetroPlayPlayerScreen() {
     var showLyrics by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf("") }
+    var settingsPage by remember { mutableStateOf("") }
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(
@@ -137,7 +138,7 @@ fun MetroPlayPlayerScreen() {
                 BottomAction("⤨", "Shuffle", active = shuffled) { shuffled = !shuffled }
                 BottomAction("▤", "Versuri") { panel = "Versuri" }
                 BottomAction("⇄", "Repeat", active = repeating) { repeating = !repeating }
-                BottomAction("⋮", "Mai mult") { panel = "Mai mult" }
+                BottomAction("⋮", "Mai mult") { settingsPage = "Setări" }
             }
         }
         if (landscape) {
@@ -158,6 +159,36 @@ fun MetroPlayPlayerScreen() {
                 controls()
             }
         }
+    }
+    if (settingsPage.isNotEmpty()) {
+        val categories = listOf("Redare", "Audio și egalizator", "Aspect", "Player și versuri",
+            "Descărcări și stocare", "Cont și sincronizare", "Istoric și confidențialitate",
+            "Android Auto", "Backup și restaurare", "Instrumente dezvoltator", "Despre")
+        AlertDialog(
+            onDismissRequest = { settingsPage = "" },
+            title = { Text(settingsPage) },
+            text = {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (settingsPage == "Setări") {
+                        categories.forEach { category ->
+                            TextButton(onClick = { settingsPage = category }, modifier = Modifier.fillMaxWidth()) {
+                                Text(category, color = MainText)
+                            }
+                        }
+                        TextButton(onClick = { settingsPage = ""; showUpdates = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Actualizări", color = MainText)
+                        }
+                    } else {
+                        Text("Această categorie din Metrolist nu este încă integrată în noul player MetroPlay.", color = MutedText)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { settingsPage = if (settingsPage == "Setări") "" else "Setări" }) {
+                Text(if (settingsPage == "Setări") "Închide" else "Înapoi")
+            } },
+            containerColor = Color(0xFF2C2020), titleContentColor = MainText, textContentColor = MainText
+        )
     }
     if (panel.isNotEmpty()) {
         AlertDialog(onDismissRequest = { panel = "" }, title = { Text(panel) },
