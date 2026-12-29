@@ -67,87 +67,94 @@ fun MetroPlayPlayerScreen() {
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(
             Brush.verticalGradient(listOf(Color(0xFF3B1C1A), Color(0xFF241716), Color(0xFF111116)))
-        )
+        ).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
-        val artworkSize: Dp = minOf(maxWidth - 44.dp, maxHeight * 0.405f)
-        Column(
-            modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
-                .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(10.dp))
+        val landscape = maxWidth > maxHeight
+        val compact = maxHeight < 650.dp
+        val artworkSize = if (landscape) {
+            minOf(maxHeight - 8.dp, maxWidth * 0.38f)
+        } else {
+            minOf(maxWidth * 0.78f, (maxHeight * 0.32f))
+        }.coerceAtLeast(48.dp)
+        val header: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                GlassButton("⌄", "Înapoi", onClick = { showUpdates = true }, size = 48.dp)
+                GlassButton("⌄", "Înapoi", onClick = { showUpdates = true }, size = 40.dp)
                 Row(
                     modifier = Modifier.clip(CircleShape).background(GlassWhite)
-                        .border(1.dp, GlassBorder, CircleShape).padding(4.dp),
+                        .border(1.dp, GlassBorder, CircleShape).padding(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ModeChip("♫  Audio", selectedMode == "Audio") { selectedMode = "Audio" }
-                    ModeChip("▣  Video", selectedMode == "Video") { selectedMode = "Video" }
+                    ModeChip("♫ Audio", selectedMode == "Audio") { selectedMode = "Audio" }
+                    ModeChip("▣ Video", selectedMode == "Video") { selectedMode = "Video" }
                 }
-                GlassButton("⌁", "Conectare dispozitiv", onClick = { }, size = 48.dp)
+                GlassButton("⌁", "Conectare dispozitiv", onClick = { }, size = 40.dp)
             }
-            Spacer(Modifier.height(24.dp))
-            MetroPlayArtwork(Modifier.width(artworkSize).aspectRatio(1f), selectedMode == "Video")
-            Spacer(Modifier.height(24.dp))
+        }
+        val controls: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Pregătit pentru muzica ta", color = MainText, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("MetroPlay • Player ${selectedMode.lowercase()}", color = MutedText, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text("Pregătit pentru muzica ta", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text("MetroPlay • Player ${selectedMode.lowercase()}", color = MutedText, fontSize = 14.sp, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
-                GlassButton("↗", "Distribuie", onClick = { }, size = 52.dp)
-                Spacer(Modifier.width(10.dp))
-                GlassButton(if (liked) "♥" else "♡", "Favorite", onClick = { liked = !liked }, size = 52.dp)
+                GlassButton("↗", "Distribuie", onClick = { }, size = 42.dp)
+                Spacer(Modifier.width(6.dp))
+                GlassButton(if (liked) "♥" else "♡", "Favorite", onClick = { liked = !liked }, size = 42.dp)
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(4.dp))
             Slider(
-                value = progress, onValueChange = { progress = it }, modifier = Modifier.fillMaxWidth(),
+                value = progress, onValueChange = { progress = it }, modifier = Modifier.fillMaxWidth().height(36.dp),
                 colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color(0xFFEADBD4), inactiveTrackColor = Color(0x66FFFFFF)),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("0:00", color = MutedText, fontSize = 14.sp)
-                Text("--:--", color = MutedText, fontSize = 14.sp)
+                Text("0:00", color = MutedText, fontSize = 12.sp)
+                Text("--:--", color = MutedText, fontSize = 12.sp)
             }
-            Spacer(Modifier.height(20.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(30.dp)) {
-                GlassButton("◂|", "Anterior", onClick = { progress = 0f }, size = 58.dp)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                GlassButton("◂|", "Anterior", onClick = { progress = 0f }, size = 48.dp)
                 Surface(
-                    modifier = Modifier.size(88.dp).clickable { playing = !playing },
-                    shape = CircleShape, color = Color(0xFFF8F5F2), shadowElevation = 12.dp,
+                    modifier = Modifier.size(64.dp).clickable { playing = !playing },
+                    shape = CircleShape, color = Color(0xFFF8F5F2), shadowElevation = 8.dp,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(if (playing) "Ⅱ" else "▶", color = Color(0xFF171416), fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                        Text(if (playing) "Ⅱ" else "▶", color = Color(0xFF171416), fontSize = 27.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                GlassButton("|▸", "Următor", onClick = { progress = 0f }, size = 58.dp)
+                GlassButton("|▸", "Următor", onClick = { progress = 0f }, size = 48.dp)
             }
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().clip(CircleShape).background(GlassWhite)
-                    .border(1.dp, GlassBorder, CircleShape).padding(horizontal = 10.dp, vertical = 13.dp),
+                    .border(1.dp, GlassBorder, CircleShape).padding(horizontal = 4.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
             ) {
-                BottomAction("☷", "Coada", active = showQueue) { showQueue = !showQueue }
+                BottomAction("☷", "Coada", active = showQueue) { showQueue = !showQueue; showLyrics = false }
                 BottomAction("☾", "Timer") { showUpdates = true }
                 BottomAction("⤨", "Shuffle", active = shuffled) { shuffled = !shuffled }
-                BottomAction("▤", "Versuri", active = showLyrics) { showLyrics = !showLyrics }
+                BottomAction("▤", "Versuri", active = showLyrics) { showLyrics = !showLyrics; showQueue = false }
                 BottomAction("⇄", "Repeat", active = repeating) { repeating = !repeating }
                 BottomAction("⋮", "Mai mult") { showUpdates = true }
             }
-            if (showLyrics || showQueue) {
-                Spacer(Modifier.height(14.dp))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(), color = Color(0x442A2525),
-                    shape = RoundedCornerShape(22.dp), border = androidx.compose.foundation.BorderStroke(1.dp, GlassBorder),
-                ) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(if (showLyrics) "Versuri" else "Coada de redare", color = MainText, fontWeight = FontWeight.SemiBold)
-                        Text(if (showLyrics) "Versurile vor apărea aici când piesa este încărcată." else "Coada ta de redare va apărea aici.", color = MutedText, fontSize = 13.sp)
-                    }
+        }
+        if (landscape) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                MetroPlayArtwork(Modifier.width(artworkSize).aspectRatio(1f), selectedMode == "Video")
+                Column(Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    header()
+                    controls()
                 }
             }
-            Spacer(Modifier.height(18.dp))
+        } else {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)) {
+                header()
+                MetroPlayArtwork(Modifier.width(artworkSize).aspectRatio(1f), selectedMode == "Video")
+                controls()
+            }
         }
     }
     if (showUpdates) {
@@ -184,7 +191,7 @@ private fun MetroPlayArtwork(modifier: Modifier, isVideo: Boolean) {
 private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier.clip(CircleShape).background(if (selected) Color(0x55FFFFFF) else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = MainText, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
@@ -204,10 +211,10 @@ private fun GlassButton(label: String, description: String, onClick: () -> Unit,
 @Composable
 private fun BottomAction(label: String, description: String, active: Boolean = false, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 7.dp, vertical = 3.dp),
+        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 3.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(label, color = if (active) WarmAccent else MainText, fontSize = 24.sp)
-        Text(description, color = if (active) WarmAccent else MutedText, fontSize = 8.sp, maxLines = 1)
+        Text(label, color = if (active) WarmAccent else MainText, fontSize = 19.sp)
+        Text(description, color = if (active) WarmAccent else MutedText, fontSize = 8.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
