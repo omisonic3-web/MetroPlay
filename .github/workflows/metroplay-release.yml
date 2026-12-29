@@ -34,27 +34,33 @@ jobs:
 
       - name: Prepare release signing key
         env:
-          KEYSTORE_BASE64: ${{ secrets.METROPLAY_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.METROPLAY_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.METROPLAY_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.METROPLAY_KEY_PASSWORD }}
+          KEYSTORE_VALUE: ${{ secrets.KEYSTORE_PATH || secrets.KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          test -n "$KEYSTORE_BASE64" || { echo "::error::Missing METROPLAY_KEYSTORE_BASE64 secret"; exit 1; }
-          test -n "$KEYSTORE_PASSWORD" || { echo "::error::Missing METROPLAY_KEYSTORE_PASSWORD secret"; exit 1; }
-          test -n "$KEY_ALIAS" || { echo "::error::Missing METROPLAY_KEY_ALIAS secret"; exit 1; }
-          test -n "$KEY_PASSWORD" || { echo "::error::Missing METROPLAY_KEY_PASSWORD secret"; exit 1; }
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/metroplay-release.jks"
+          test -n "$KEYSTORE_VALUE" || { echo "::error::Missing KEYSTORE_PATH or KEYSTORE secret"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "::error::Missing KEYSTORE_PASSWORD secret"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "::error::Missing KEY_ALIAS secret"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "::error::Missing KEY_PASSWORD secret"; exit 1; }
+          if [ -f "$KEYSTORE_VALUE" ]; then
+            cp "$KEYSTORE_VALUE" "$RUNNER_TEMP/metroplay-release.jks"
+          else
+            printf '%s' "$KEYSTORE_VALUE" | base64 --decode > "$RUNNER_TEMP/metroplay-release.jks"
+          fi
           keytool -list -keystore "$RUNNER_TEMP/metroplay-release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
           echo "METROPLAY_KEYSTORE_PATH=$RUNNER_TEMP/metroplay-release.jks" >> "$GITHUB_ENV"
 
       - name: Build signed APKs
+        id: build
         env:
-          METROPLAY_KEYSTORE_PASSWORD: ${{ secrets.METROPLAY_KEYSTORE_PASSWORD }}
-          METROPLAY_KEY_ALIAS: ${{ secrets.METROPLAY_KEY_ALIAS }}
-          METROPLAY_KEY_PASSWORD: ${{ secrets.METROPLAY_KEY_PASSWORD }}
+          METROPLAY_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          METROPLAY_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          METROPLAY_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           ./gradlew --no-daemon \
             -PmetroplayVersionName="$VERSION" \
             -PmetroplayVersionCode="$VERSION_CODE" \
@@ -69,7 +75,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: MetroPlay ${{ github.ref_name }}
-          generate_release_notes: true
+          body: |
+            MetroPlay-Version-Code: ${{ steps.build.outputs.version_code }}
+
+            Android and Android TV packages. The app verifies the APK SHA-256 before installation.
           files: |
             MetroPlay-phone.apk
             MetroPlay-phone.apk.sha256
