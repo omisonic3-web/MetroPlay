@@ -13,10 +13,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -67,7 +66,7 @@ fun MetroPlayPlayerScreen() {
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(
             Brush.verticalGradient(listOf(Color(0xFF3B1C1A), Color(0xFF241716), Color(0xFF111116)))
-        ).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
+        ).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
         val landscape = maxWidth > maxHeight
         val compact = maxHeight < 650.dp
