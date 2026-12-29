@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                MetroPlayStartScreen(isTv = BuildConfig.DEVICE_MODE == "tv")
+                if (BuildConfig.DEVICE_MODE == "tv") MetroPlayStartScreen(isTv = true) else MetroPlayPlayerScreen()
             }
         }
     }
