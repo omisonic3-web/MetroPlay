@@ -63,6 +63,7 @@ fun MetroPlayPlayerScreen() {
     var showUpdates by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
+    var panel by remember { mutableStateOf("") }
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(
@@ -74,11 +75,11 @@ fun MetroPlayPlayerScreen() {
         val artworkSize = if (landscape) {
             minOf(maxHeight * 0.70f, maxWidth * 0.32f)
         } else {
-            minOf(maxWidth * 0.68f, maxHeight * 0.28f)
+            minOf(maxWidth * 0.76f, maxHeight * 0.34f)
         }.coerceAtLeast(1.dp)
         val header: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                GlassButton("⌄", "Înapoi", onClick = { showUpdates = true }, size = 40.dp)
+                GlassButton("⌄", "Înapoi", onClick = { panel = "Înapoi" }, size = 40.dp)
                 Row(
                     modifier = Modifier.clip(CircleShape).background(GlassWhite)
                         .border(1.dp, GlassBorder, CircleShape).padding(3.dp),
@@ -87,7 +88,7 @@ fun MetroPlayPlayerScreen() {
                     ModeChip("♫ Audio", selectedMode == "Audio") { selectedMode = "Audio" }
                     ModeChip("▣ Video", selectedMode == "Video") { selectedMode = "Video" }
                 }
-                GlassButton("⌁", "Conectare dispozitiv", onClick = { }, size = 40.dp)
+                GlassButton("⌁", "Conectare dispozitiv", onClick = { panel = "Dispozitive" }, size = 40.dp)
             }
         }
         val controls: @Composable () -> Unit = {
@@ -98,7 +99,7 @@ fun MetroPlayPlayerScreen() {
                     Text("MetroPlay • Player ${selectedMode.lowercase()}", color = MutedText, fontSize = 14.sp, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
-                GlassButton("↗", "Distribuie", onClick = { }, size = 42.dp)
+                GlassButton("↗", "Distribuie", onClick = { panel = "Distribuie" }, size = 42.dp)
                 Spacer(Modifier.width(6.dp))
                 GlassButton(if (liked) "♥" else "♡", "Favorite", onClick = { liked = !liked }, size = 42.dp)
             }
@@ -113,7 +114,7 @@ fun MetroPlayPlayerScreen() {
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 24.dp)) {
-                GlassButton("◂|", "Anterior", onClick = { progress = 0f }, size = if (compact) 40.dp else 48.dp)
+                GlassButton("◂|", "Anterior", onClick = { panel = "Anterior" }, size = if (compact) 40.dp else 48.dp)
                 Surface(
                     modifier = Modifier.size(if (compact) 52.dp else 64.dp).clickable { playing = !playing },
                     shape = CircleShape, color = Color(0xFFF8F5F2), shadowElevation = 8.dp,
@@ -122,7 +123,7 @@ fun MetroPlayPlayerScreen() {
                         Text(if (playing) "Ⅱ" else "▶", color = Color(0xFF171416), fontSize = 27.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                GlassButton("|▸", "Următor", onClick = { progress = 0f }, size = 48.dp)
+                GlassButton("|▸", "Următor", onClick = { panel = "Următor" }, size = 48.dp)
             }
             Spacer(Modifier.height(8.dp))
             Row(
@@ -130,12 +131,12 @@ fun MetroPlayPlayerScreen() {
                     .border(1.dp, GlassBorder, CircleShape).padding(horizontal = 4.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically,
             ) {
-                BottomAction("☷", "Coada", active = showQueue) { showQueue = !showQueue; showLyrics = false }
-                BottomAction("☾", "Timer") { showUpdates = true }
+                BottomAction("☷", "Coada") { panel = "Coada" }
+                BottomAction("☾", "Timer") { panel = "Timer" }
                 BottomAction("⤨", "Shuffle", active = shuffled) { shuffled = !shuffled }
-                BottomAction("▤", "Versuri", active = showLyrics) { showLyrics = !showLyrics; showQueue = false }
+                BottomAction("▤", "Versuri") { panel = "Versuri" }
                 BottomAction("⇄", "Repeat", active = repeating) { repeating = !repeating }
-                BottomAction("⋮", "Mai mult") { showUpdates = true }
+                BottomAction("⋮", "Mai mult") { panel = "Mai mult" }
             }
         }
         if (landscape) {
@@ -156,6 +157,12 @@ fun MetroPlayPlayerScreen() {
                 controls()
             }
         }
+    }
+    if (panel.isNotEmpty()) {
+        AlertDialog(onDismissRequest = { panel = "" }, title = { Text(panel) },
+            text = { Text("Funcția necesită conectarea motorului de redare.", color = MutedText) },
+            confirmButton = { TextButton(onClick = { panel = "" }) { Text("Închide") } },
+            containerColor = Color(0xFF2C2020), titleContentColor = MainText)
     }
     if (showUpdates) {
         AlertDialog(
