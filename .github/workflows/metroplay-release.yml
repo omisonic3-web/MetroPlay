@@ -3,7 +3,7 @@ name: MetroPlay Signed Releases
 on:
   push:
     tags:
-      - "v*"
+      - "metroplay-v*"
 
 permissions:
   contents: write
@@ -58,7 +58,7 @@ jobs:
           METROPLAY_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           METROPLAY_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${GITHUB_REF_NAME#metroplay-v}"
           VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           ./gradlew --no-daemon \
