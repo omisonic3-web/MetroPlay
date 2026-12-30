@@ -2425,7 +2425,7 @@ fun PlayerScreen(
                                                     onNext = viewModel::next,
                                                     modifier =
                                                         Modifier
-                                                            .fillMaxWidth()
+                                                            .fillMaxWidth(if (artworkBesideTitle || usesFullscreenThumbnail || usesCanvasThumbnail || showVideoSurface) 1f else 0.88f)
                                                             .then(
                                                                 if (activeLyricsFillHeight) {
                                                                     val measuredHeight =
