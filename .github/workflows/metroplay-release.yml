@@ -1,0 +1,86 @@
+name: MetroPlay Signed Releases
+
+on:
+  push:
+    tags:
+      - "metroplay-v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: metroplay-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish signed phone and TV APKs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Configure Android SDK
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+          echo "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools" >> "$GITHUB_PATH"
+          test -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+
+      - name: Prepare release signing key
+        env:
+          KEYSTORE_VALUE: ${{ secrets.KEYSTORE_PATH || secrets.KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_VALUE" || { echo "::error::Missing KEYSTORE_PATH or KEYSTORE secret"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "::error::Missing KEYSTORE_PASSWORD secret"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "::error::Missing KEY_ALIAS secret"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "::error::Missing KEY_PASSWORD secret"; exit 1; }
+          if [ -f "$KEYSTORE_VALUE" ]; then
+            cp "$KEYSTORE_VALUE" "$RUNNER_TEMP/metroplay-release.jks"
+          else
+            printf '%s' "$KEYSTORE_VALUE" | base64 --decode > "$RUNNER_TEMP/metroplay-release.jks"
+          fi
+          keytool -list -keystore "$RUNNER_TEMP/metroplay-release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          echo "METROPLAY_KEYSTORE_PATH=$RUNNER_TEMP/metroplay-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed APKs
+        id: build
+        env:
+          METROPLAY_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          METROPLAY_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          METROPLAY_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#metroplay-v}"
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          ./gradlew --no-daemon \
+            -PmetroplayVersionName="$VERSION" \
+            -PmetroplayVersionCode="$VERSION_CODE" \
+            :metroplay-app:assemblePhoneRelease \
+            :metroplay-app:assembleTvRelease
+          cp metroplay-app/build/outputs/apk/phone/release/*.apk MetroPlay-phone.apk
+          cp metroplay-app/build/outputs/apk/tv/release/*.apk MetroPlay-tv.apk
+          sha256sum MetroPlay-phone.apk > MetroPlay-phone.apk.sha256
+          sha256sum MetroPlay-tv.apk > MetroPlay-tv.apk.sha256
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: MetroPlay ${{ github.ref_name }}
+          body: |
+            MetroPlay-Version-Code: ${{ steps.build.outputs.version_code }}
+
+            Android and Android TV packages. The app verifies the APK SHA-256 before installation.
+          files: |
+            MetroPlay-phone.apk
+            MetroPlay-phone.apk.sha256
+            MetroPlay-tv.apk
+            MetroPlay-tv.apk.sha256

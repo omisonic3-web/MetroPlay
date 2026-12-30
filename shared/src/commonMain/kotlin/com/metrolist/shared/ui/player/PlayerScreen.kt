@@ -192,6 +192,7 @@ import com.metrolist.shared.generated.resources.repeat
 import com.metrolist.shared.generated.resources.seek_feedback_description
 import com.metrolist.shared.generated.resources.seek_feedback_seconds
 import com.metrolist.shared.generated.resources.share
+import com.metrolist.shared.generated.resources.settings
 import com.metrolist.shared.generated.resources.sleep_timer
 import com.metrolist.shared.generated.resources.small_album_art
 import com.metrolist.shared.generated.resources.song
@@ -816,6 +817,7 @@ fun PlayerScreen(
     onNavigateToListenTogether: () -> Unit = {},
     onNavigateToIntegrations: () -> Unit = {},
     onOpenLyricsSettings: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     requestPlayPauseFocus: Boolean = false,
     onPlayPauseFocusRequested: () -> Unit = {},
@@ -1384,9 +1386,19 @@ fun PlayerScreen(
             }
             // Phone landscape has no room above the controls, so cast and the audio/video switch move into the player menu.
             val landscapeMenuActions =
-                if (useLandscapeLayout && !isTv && !landscapeQueueVisible) {
+                if (!isTv) {
                     buildList {
-                        if (showVideoButton) {
+                        add(
+                            PlayerMenuAction(
+                                icon = MetrolistIcons.Outlined.Settings,
+                                title = stringResource(Res.string.settings),
+                                onClick = {
+                                    showPlayerMenu = false
+                                    onOpenSettings()
+                                },
+                            ),
+                        )
+                        if (useLandscapeLayout && !landscapeQueueVisible && showVideoButton) {
                             add(
                                 PlayerMenuAction(
                                     icon =
@@ -1407,7 +1419,7 @@ fun PlayerScreen(
                                 ),
                             )
                         }
-                        if (!isListenTogetherGuest && platform.supportsCasting && Settings.shared.isPlayerCastButtonVisible) {
+                        if (useLandscapeLayout && !landscapeQueueVisible && !isListenTogetherGuest && platform.supportsCasting && Settings.shared.isPlayerCastButtonVisible) {
                             add(
                                 PlayerMenuAction(
                                     icon = if (castState.isConnected) MetrolistIcons.Filled.Cast else MetrolistIcons.Outlined.Cast,
@@ -2425,7 +2437,7 @@ fun PlayerScreen(
                                                     onNext = viewModel::next,
                                                     modifier =
                                                         Modifier
-                                                            .fillMaxWidth()
+                                                            .fillMaxWidth(if (artworkBesideTitle || usesFullscreenThumbnail || usesCanvasThumbnail || showVideoSurface) 1f else 0.88f)
                                                             .then(
                                                                 if (activeLyricsFillHeight) {
                                                                     val measuredHeight =
